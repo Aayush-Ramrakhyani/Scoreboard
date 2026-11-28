@@ -223,4 +223,15 @@ If you're interested in purchasing this project or acquiring the rights to use i
 
 ---
 
+## License
+
+MIT License — see LICENSE file.
+
+> **Note:** This project was built for practice and learning purposes.
+> If you'd like to use it, adapt it, or collaborate, feel free to reach out:
+> **aayushr7777@gmail.com**
+
+
+---
+
 *Built with Flutter · No ads · No data collection · Fully offline*

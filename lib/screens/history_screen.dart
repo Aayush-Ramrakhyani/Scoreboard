@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../database/history_database.dart';
 import '../services/tournament_history_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/tap_scale.dart';
 import 'tournament_home_screen.dart';
 
 /// Displays completed matches and tournaments stored in local SQLite history.
@@ -159,9 +161,9 @@ class _HistoryScreenState extends State<HistoryScreen>
         ],
         bottom: TabBar(
           controller: _tab,
-          labelColor: Theme.of(context).colorScheme.primary,
-          unselectedLabelColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
-          indicatorColor: Theme.of(context).colorScheme.primary,
+          labelColor: Theme.of(context).colorScheme.onSurface,
+          unselectedLabelColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
+          indicatorColor: context.cp.accent,
           tabs: _tabs.map((t) => Tab(text: t)).toList(),
         ),
       ),
@@ -180,12 +182,12 @@ class _HistoryScreenState extends State<HistoryScreen>
       return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.history, color: Theme.of(context).colorScheme.outlineVariant, size: 64),
-          SizedBox(height: 16),
+          const SizedBox(height: 16),
           Text('No history yet',
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38), fontSize: 16)),
-          SizedBox(height: 6),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.45), fontSize: 16)),
+          const SizedBox(height: 6),
           Text("Play matches and they'll appear here",
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24), fontSize: 13)),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.3), fontSize: 13)),
         ]),
       );
     }
@@ -193,7 +195,10 @@ class _HistoryScreenState extends State<HistoryScreen>
       padding: const EdgeInsets.all(14),
       itemCount: entries.length,
       separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (_, i) => _buildCard(entries[i]),
+      itemBuilder: (_, i) => StaggeredEntrance(
+        index: i,
+        child: _buildCard(entries[i]),
+      ),
     );
   }
 
@@ -202,6 +207,8 @@ class _HistoryScreenState extends State<HistoryScreen>
     final icon = _typeIcon(entry.type);
     final date = DateTime.fromMillisecondsSinceEpoch(entry.timestamp);
     final isTournament = entry.firestoreId != null;
+    final cs = context.cs;
+    final cp = context.cp;
 
     return Dismissible(
       key: Key(entry.id),
@@ -210,26 +217,26 @@ class _HistoryScreenState extends State<HistoryScreen>
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 18),
         decoration: BoxDecoration(
-          color: Colors.red.shade900,
+          color: cp.wicket,
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.onSurface),
+        child: const Icon(Icons.delete_outline, color: Colors.white),
       ),
       onDismissed: (_) => _deleteEntry(entry),
-      child: GestureDetector(
+      child: TapScale(
         onTap: isTournament ? () => _openTournament(entry) : null,
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
+            color: cs.surface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: color.withValues(alpha: 0.25)),
+            border: Border.all(color: color.withValues(alpha: 0.3)),
           ),
           child: Row(children: [
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.18),
+                color: color.withValues(alpha: 0.16),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(icon, color: color, size: 22),
@@ -242,7 +249,7 @@ class _HistoryScreenState extends State<HistoryScreen>
                   Expanded(
                     child: Text(entry.title,
                         style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurface,
+                            color: cs.onSurface,
                             fontWeight: FontWeight.bold,
                             fontSize: 14),
                         maxLines: 1,
@@ -253,7 +260,7 @@ class _HistoryScreenState extends State<HistoryScreen>
                     padding:
                         const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.18),
+                      color: color.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(entry.format,
@@ -265,20 +272,34 @@ class _HistoryScreenState extends State<HistoryScreen>
                 ]),
                 const SizedBox(height: 4),
                 Text(entry.result,
-                    style:
-                        TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 12),
+                    style: TextStyle(color: cp.accent, fontSize: 12, fontWeight: FontWeight.w500),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis),
+                if (entry.mom != null) ...[
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    Icon(Icons.emoji_events, color: cp.gold, size: 12),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        'MOTM: ${entry.mom}',
+                        style: TextStyle(color: cp.gold, fontSize: 11),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ]),
+                ],
                 const SizedBox(height: 3),
                 Row(children: [
                   Text(_dateLabel(date),
-                      style:
-                          TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.3), fontSize: 11)),
+                      style: TextStyle(
+                          color: cs.onSurface.withValues(alpha: 0.42),
+                          fontSize: 11)),
                   if (isTournament) ...[
-                    SizedBox(width: 8),
+                    const SizedBox(width: 8),
                     Text('Tap to view details',
                         style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24),
+                            color: cs.onSurface.withValues(alpha: 0.35),
                             fontSize: 10,
                             fontStyle: FontStyle.italic)),
                   ],
@@ -286,7 +307,7 @@ class _HistoryScreenState extends State<HistoryScreen>
               ]),
             ),
             if (isTournament)
-              Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24), size: 18),
+              Icon(Icons.chevron_right, color: cs.onSurface.withValues(alpha: 0.35), size: 18),
           ]),
         ),
       ),

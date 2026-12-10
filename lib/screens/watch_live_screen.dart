@@ -4,7 +4,9 @@ import '../database/app_database.dart';
 import '../models.dart';
 import '../tournament_models.dart';
 import '../services/live_session_service.dart';
+import '../theme/app_theme.dart';
 import '../widgets/pulsing_dot.dart';
+import '../widgets/tap_scale.dart';
 
 // ── Entry screen ──────────────────────────────────────────────────────────────
 
@@ -16,13 +18,25 @@ class WatchLiveScreen extends StatefulWidget {
   State<WatchLiveScreen> createState() => _WatchLiveScreenState();
 }
 
-class _WatchLiveScreenState extends State<WatchLiveScreen> {
+class _WatchLiveScreenState extends State<WatchLiveScreen>
+    with SingleTickerProviderStateMixin {
   final _ctrl = TextEditingController();
+  late final AnimationController _radarCtrl;
   bool _loading = false;
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    _radarCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    )..repeat();
+  }
+
+  @override
   void dispose() {
+    _radarCtrl.dispose();
     _ctrl.dispose();
     super.dispose();
   }
@@ -47,32 +61,67 @@ class _WatchLiveScreenState extends State<WatchLiveScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = context.cs;
+    final cp = context.cp;
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Watch Live',
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold)),
-        iconTheme: IconThemeData(color: Theme.of(context).colorScheme.onSurface),
-      ),
+      appBar: AppBar(title: const Text('Watch Live')),
       body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 400),
-          child: Padding(
-            padding: const EdgeInsets.all(32),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(28),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.wifi_tethering, color: Theme.of(context).colorScheme.primary, size: 56),
-                const SizedBox(height: 20),
-                Text('Enter Live Code',
-                    style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurface,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold)),
+                SizedBox(
+                  width: 96,
+                  height: 96,
+                  child: AnimatedBuilder(
+                    animation: _radarCtrl,
+                    builder: (_, __) => Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        for (final offset in [0.0, 0.5])
+                          Builder(builder: (_) {
+                            final t = (_radarCtrl.value + offset) % 1.0;
+                            return Transform.scale(
+                              scale: 0.65 + t * 0.75,
+                              child: Container(
+                                width: 68,
+                                height: 68,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: cp.accent
+                                        .withValues(alpha: (1 - t) * 0.6),
+                                    width: 2,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                        Icon(Icons.wifi_tethering, color: cp.accent, size: 42),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Enter Live Code',
+                  style: TextStyle(
+                    color: cs.onSurface,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
                 const SizedBox(height: 8),
-                Text('Ask the scorer for the 6-character code',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54), fontSize: 14),
-                    textAlign: TextAlign.center),
-                const SizedBox(height: 32),
+                Text(
+                  'Ask the scorer for the 6-character code',
+                  style: TextStyle(
+                      color: cs.onSurface.withValues(alpha: 0.55), fontSize: 14),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 28),
                 TextField(
                   controller: _ctrl,
                   autofocus: true,
@@ -80,50 +129,58 @@ class _WatchLiveScreenState extends State<WatchLiveScreen> {
                   textAlign: TextAlign.center,
                   maxLength: 6,
                   style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 8),
+                    color: cs.onSurface,
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 8,
+                    fontFeatures: kTabularNumbers,
+                  ),
                   decoration: InputDecoration(
                     counterText: '',
                     hintText: '······',
                     hintStyle: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24), fontSize: 28, letterSpacing: 8),
+                      color: cs.onSurface.withValues(alpha: 0.24),
+                      fontSize: 28,
+                      letterSpacing: 8,
+                    ),
                     filled: true,
-                    fillColor: Theme.of(context).colorScheme.surface,
+                    fillColor: cs.surface,
                     enabledBorder: OutlineInputBorder(
-                        borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
-                        borderRadius: BorderRadius.circular(12)),
+                      borderSide: BorderSide(color: cp.cardBorder),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     focusedBorder: OutlineInputBorder(
-                        borderSide:
-                            BorderSide(color: Theme.of(context).colorScheme.primary, width: 2),
-                        borderRadius: BorderRadius.circular(12)),
+                      borderSide: BorderSide(color: cp.accent, width: 2),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     errorText: _error,
-                    errorStyle: const TextStyle(color: Colors.redAccent),
+                    errorStyle: TextStyle(color: cp.negative),
                   ),
                   onSubmitted: (_) => _join(),
                 ),
                 const SizedBox(height: 24),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: _loading ? null : _join,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Theme.of(context).colorScheme.primary,
-                      foregroundColor: Theme.of(context).colorScheme.onSurface,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      textStyle: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.bold),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
+                TapScale(
+                  onTap: _loading ? null : _join,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: _loading ? null : _join,
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        textStyle: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                      child: _loading
+                          ? SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                color: cs.onPrimary,
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Text('Watch'),
                     ),
-                    child: _loading
-                        ? SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                                color: Theme.of(context).colorScheme.onSurface, strokeWidth: 2))
-                        : const Text('Watch'),
                   ),
                 ),
               ],
@@ -154,7 +211,7 @@ class _LiveDisplayScreen extends StatelessWidget {
         }
         final data = snap.data?.data();
         if (data == null) {
-          return _errorScaffold('Session not found.');
+          return _errorScaffold(context, 'Session not found.');
         }
 
         final type = data['type'] as String? ?? 'match';
@@ -166,7 +223,7 @@ class _LiveDisplayScreen extends StatelessWidget {
 
         if (type == 'match') {
           final msJson = data['matchState'] as Map<String, dynamic>?;
-          if (msJson == null) return _errorScaffold('No match data.');
+          if (msJson == null) return _errorScaffold(context, 'No match data.');
           final ms = AppDatabase.matchStateFromJson(msJson);
           return _MatchLiveScaffold(
             ms: ms,
@@ -179,9 +236,9 @@ class _LiveDisplayScreen extends StatelessWidget {
 
         // Tournament / series
         final tJson = data['tournamentState'] as Map<String, dynamic>?;
-        if (tJson == null) return _errorScaffold('No tournament data.');
+        if (tJson == null) return _errorScaffold(context, 'No tournament data.');
         final tournament = AppDatabase.tournamentFromJson(type, tJson);
-        if (tournament == null) return _errorScaffold('Unknown session type.');
+        if (tournament == null) return _errorScaffold(context, 'Unknown session type.');
 
         final currentMatchJson = data['currentMatchState'] as Map<String, dynamic>?;
         final currentMatch = currentMatchJson != null
@@ -201,10 +258,13 @@ class _LiveDisplayScreen extends StatelessWidget {
     );
   }
 
-  static Widget _errorScaffold(String msg) => Scaffold(
-          body: Center(
+  static Widget _errorScaffold(BuildContext context, String msg) => Scaffold(
+        appBar: AppBar(title: const Text('Watch Live')),
+        body: Center(
           child: Text(msg,
-              style: const TextStyle(color: Colors.white54, fontSize: 16)),
+              style: TextStyle(
+                  color: context.cs.onSurface.withValues(alpha: 0.6),
+                  fontSize: 16)),
         ),
       );
 }
@@ -411,49 +471,63 @@ class __LiveScoreTabState extends State<_LiveScoreTab> {
   // ── Tick-based build (fast path: ~300 byte payload already at viewer) ────────
 
   Widget _buildFromTick(Map<String, dynamic> t) {
-    final runs    = t['r']   as int?    ?? 0;
-    final wickets = t['w']   as int?    ?? 0;
-    final balls   = t['b']   as int?    ?? 0;
-    final target  = t['tg']  as int?    ?? 0;
-    final bpi     = t['bpi'] as int?    ?? 120;
-    final ci      = t['ci']  as int?    ?? 1;
-    final matchOver   = t['mo']  as bool?   ?? false;
-    final matchResult = t['mr']  as String? ?? '';
-    final team1   = t['t1']  as String? ?? '';
-    final team2   = t['t2']  as String? ?? '';
-    final tbf     = t['tbf'] as bool?   ?? true;
-    final sx  = t['sx']  as Map?;
+    final runs = t['r'] as int? ?? 0;
+    final wickets = t['w'] as int? ?? 0;
+    final balls = t['b'] as int? ?? 0;
+    final setSize = t['ss'] as int? ?? 6;
+    final target = t['tg'] as int? ?? 0;
+    final bpi = t['bpi'] as int? ?? 120;
+    final ci = t['ci'] as int? ?? 1;
+    final matchOver = t['mo'] as bool? ?? false;
+    final matchResult = t['mr'] as String? ?? '';
+    final team1 = t['t1'] as String? ?? '';
+    final team2 = t['t2'] as String? ?? '';
+    final tbf = t['tbf'] as bool? ?? true;
+    final foe = t['foe'] as bool? ?? false;
+    final sx = t['sx'] as Map?;
     final nsx = t['nsx'] as Map?;
-    final bw  = t['bw']  as Map?;
+    final bw = t['bw'] as Map?;
     final ballLog = (t['bl'] as List?)?.cast<String>() ?? <String>[];
 
-    final isSecond   = ci == 2 || ci == 4;
-    final isOddInnings = ci % 2 == 1;
-    final battingTeam  = isOddInnings ? (tbf ? team1 : team2) : (tbf ? team2 : team1);
-    final overs = balls ~/ 6;
-    final rem   = balls % 6;
+    final isSecond = ci == 2 || ci == 4;
+    final bool t1Batting = switch (ci) {
+      1 => tbf,
+      2 => !tbf,
+      3 => foe ? !tbf : tbf,
+      4 => foe ? tbf : !tbf,
+      _ => tbf,
+    };
+    final battingTeam = t1Batting ? team1 : team2;
+    final overs = balls ~/ setSize;
+    final rem = balls % setSize;
+    final isHundred = setSize == 5;
 
-    final crr = balls > 0 ? (runs * 6 / balls).toStringAsFixed(2) : '0.00';
+    final crr =
+        balls > 0 ? (runs * setSize / balls).toStringAsFixed(2) : '0.00';
     String rrr = '—';
     if (isSecond && target > 0) {
       final left = bpi - balls;
       if (left > 0) {
         final needed = target - runs;
-        rrr = needed <= 0 ? '0.00' : (needed * 6 / left).toStringAsFixed(2);
+        rrr = needed <= 0
+            ? '0.00'
+            : (needed * setSize / left).toStringAsFixed(2);
       }
     }
 
-    final sxName  = sx?['n']  as String? ?? '';
-    final sxRuns  = sx?['r']  as int?    ?? 0;
-    final sxBalls = sx?['b']  as int?    ?? 0;
-    final nsxName  = nsx?['n'] as String? ?? '';
-    final nsxRuns  = nsx?['r'] as int?    ?? 0;
-    final nsxBalls = nsx?['b'] as int?    ?? 0;
-    final bwName    = bw?['n'] as String? ?? '';
-    final bwWickets = bw?['w'] as int?    ?? 0;
-    final bwRuns    = bw?['r'] as int?    ?? 0;
-    final bwBalls   = bw?['b'] as int?    ?? 0;
-    final bwOv = '${bwBalls ~/ 6}.${bwBalls % 6}';
+    final sxName = sx?['n'] as String? ?? '';
+    final sxRuns = sx?['r'] as int? ?? 0;
+    final sxBalls = sx?['b'] as int? ?? 0;
+    final nsxName = nsx?['n'] as String? ?? '';
+    final nsxRuns = nsx?['r'] as int? ?? 0;
+    final nsxBalls = nsx?['b'] as int? ?? 0;
+    final bwName = bw?['n'] as String? ?? '';
+    final bwWickets = bw?['w'] as int? ?? 0;
+    final bwRuns = bw?['r'] as int? ?? 0;
+    final bwBalls = bw?['b'] as int? ?? 0;
+    final bwOv = '${bwBalls ~/ setSize}.${bwBalls % setSize}';
+    final cp = context.cp;
+    final cs = context.cs;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -466,33 +540,62 @@ class __LiveScoreTabState extends State<_LiveScoreTab> {
         _card(child: Column(children: [
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Text(battingTeam,
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7), fontSize: 13, fontWeight: FontWeight.w600)),
-            Text('BATTING', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 10)),
+                style: TextStyle(
+                    color: cs.onSurface.withValues(alpha: 0.72),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600)),
+            Text('BATTING', style: TextStyle(color: cp.accent, fontSize: 10, fontWeight: FontWeight.bold)),
           ]),
           const SizedBox(height: 6),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text('$runs/$wickets',
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 44, fontWeight: FontWeight.bold, height: 1)),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              child: Text(
+                '$runs/$wickets',
+                key: ValueKey('$runs-$wickets'),
+                style: TextStyle(
+                  color: cs.onSurface,
+                  fontSize: 44,
+                  fontWeight: FontWeight.bold,
+                  height: 1,
+                  fontFeatures: kTabularNumbers,
+                ),
+              ),
+            ),
             const SizedBox(width: 10),
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
-              child: Text('($overs.$rem ov)',
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54), fontSize: 16)),
+              child: Text(
+                isHundred ? '($balls balls)' : '($overs.$rem ov)',
+                style: TextStyle(
+                  color: cs.onSurface.withValues(alpha: 0.55),
+                  fontSize: 16,
+                  fontFeatures: kTabularNumbers,
+                ),
+              ),
             ),
           ]),
           if (isSecond && target > 0) ...[
             const SizedBox(height: 6),
             Text(
-              'Need ${target - runs} off ${_ballsToOvers(bpi - balls)} ${bpi - balls == 1 ? "ball" : "balls"}',
-              style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.w600),
+              'Need ${target - runs} off ${_ballsToOvers(bpi - balls, setSize)} ${bpi - balls == 1 ? "ball" : "balls"}',
+              style: TextStyle(color: cp.gold, fontWeight: FontWeight.w600),
             ),
           ],
           const SizedBox(height: 6),
           Row(children: [
-            Text('CRR: $crr', style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54), fontSize: 12)),
+            Text('CRR: $crr',
+                style: TextStyle(
+                    color: cs.onSurface.withValues(alpha: 0.55),
+                    fontSize: 12,
+                    fontFeatures: kTabularNumbers)),
             if (isSecond && target > 0) ...[
               const SizedBox(width: 16),
-              Text('RRR: $rrr', style: const TextStyle(color: Colors.amber, fontSize: 12)),
+              Text('RRR: $rrr',
+                  style: TextStyle(
+                      color: cp.gold,
+                      fontSize: 12,
+                      fontFeatures: kTabularNumbers)),
             ],
           ]),
         ])),
@@ -667,8 +770,8 @@ class __LiveScoreTabState extends State<_LiveScoreTab> {
     final ballsLeft = ms.setup.ballsPerInnings - inn.balls;
     final runsNeeded = target - inn.totalRuns;
     return Text(
-      'Need $runsNeeded off ${_ballsToOvers(ballsLeft)} ${ballsLeft == 1 ? "ball" : "balls"}',
-      style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.w600),
+      'Need $runsNeeded off ${_ballsToOvers(ballsLeft, ms.setup.setSize)} ${ballsLeft == 1 ? "ball" : "balls"}',
+      style: TextStyle(color: context.cp.gold, fontWeight: FontWeight.w600),
     );
   }
 
@@ -708,26 +811,34 @@ class __LiveScoreTabState extends State<_LiveScoreTab> {
       ]);
 
   Widget _ballChip(String b) {
-    Color bg;
-    if (b == 'W') {
-      bg = Colors.red.shade700;
-    } else if (b == '4') {
-      bg = Colors.blue.shade700;
-    } else if (b == '6') {
-      bg = Colors.amber.shade700;
-    } else if (b.startsWith('Wd') || b.startsWith('Nb')) {
-      bg = Colors.orange.shade700;
+    final cp = context.cp;
+    final u = b.toUpperCase();
+    final Color bg;
+    if (u == 'W' || u.endsWith('+W')) {
+      bg = cp.wicket;
+    } else if (u == '4') {
+      bg = cp.four;
+    } else if (u == '6') {
+      bg = cp.six;
+    } else if (u.startsWith('WD')) {
+      bg = cp.wide;
+    } else if (u.startsWith('NB')) {
+      bg = cp.noBall;
+    } else if (u.startsWith('B') || u.startsWith('LB')) {
+      bg = cp.bye;
     } else {
-      bg = Theme.of(context).colorScheme.outlineVariant;
+      bg = Colors.grey.shade700;
     }
     return Container(
-      width: 32,
-      height: 32,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration:
+          BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
       child: Text(b,
-          style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurface, fontSize: 11, fontWeight: FontWeight.bold)),
+          style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              fontFeatures: kTabularNumbers)),
     );
   }
 
@@ -755,7 +866,7 @@ class __LiveScoreTabState extends State<_LiveScoreTab> {
 
   String _crr(Innings inn) {
     if (inn.balls == 0) return '0.00';
-    return (inn.totalRuns * 6 / inn.balls).toStringAsFixed(2);
+    return (inn.totalRuns * ms.setup.setSize / inn.balls).toStringAsFixed(2);
   }
 
   String _rrr(MatchState ms, Innings inn, int target) {
@@ -763,18 +874,15 @@ class __LiveScoreTabState extends State<_LiveScoreTab> {
     if (ballsLeft <= 0) return '—';
     final needed = target - inn.totalRuns;
     if (needed <= 0) return '0.00';
-    return (needed * 6 / ballsLeft).toStringAsFixed(2);
+    return (needed * ms.setup.setSize / ballsLeft).toStringAsFixed(2);
   }
 
-  String _bowlerOvers(Player p) {
-    final comp = p.ballsBowled ~/ 6;
-    final rem = p.ballsBowled % 6;
-    return '$comp.$rem';
-  }
+  String _bowlerOvers(Player p) => p.setsString(ms.setup.setSize);
 
-  String _ballsToOvers(int balls) {
-    final ov = balls ~/ 6;
-    final b = balls % 6;
+  String _ballsToOvers(int balls, [int setSize = 6]) {
+    if (setSize == 5) return '$balls';
+    final ov = balls ~/ setSize;
+    final b = balls % setSize;
     return b == 0 ? '$ov ov' : '$ov.$b ov';
   }
 }
@@ -788,19 +896,34 @@ class _ScorecardTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final setSize = ms.setup.setSize;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(children: [
-        _InningsCard(label: '${ms.setup.team1Name} — 1st Innings', inn: ms.innings1, isFirst: true),
-        const SizedBox(height: 14),
-        _InningsCard(label: '${ms.setup.team2Name} — 2nd Innings', inn: ms.innings2, isFirst: false),
+        _InningsCard(
+            label: '${ms.battingTeamIn(1)} — 1st Innings',
+            inn: ms.innings1,
+            setSize: setSize),
+        if (ms.currentInnings >= 2) ...[
+          const SizedBox(height: 14),
+          _InningsCard(
+              label: '${ms.battingTeamIn(2)} — 2nd Innings',
+              inn: ms.innings2,
+              setSize: setSize),
+        ],
         if (ms.innings3 != null) ...[
           const SizedBox(height: 14),
-          _InningsCard(label: '${ms.setup.team1Name} — 2nd Innings', inn: ms.innings3!, isFirst: true),
+          _InningsCard(
+              label: '${ms.battingTeamIn(3)} — 3rd Innings',
+              inn: ms.innings3!,
+              setSize: setSize),
         ],
         if (ms.innings4 != null) ...[
           const SizedBox(height: 14),
-          _InningsCard(label: '${ms.setup.team2Name} — 2nd Innings', inn: ms.innings4!, isFirst: false),
+          _InningsCard(
+              label: '${ms.battingTeamIn(4)} — 4th Innings',
+              inn: ms.innings4!,
+              setSize: setSize),
         ],
       ]),
     );
@@ -808,11 +931,14 @@ class _ScorecardTab extends StatelessWidget {
 }
 
 class _InningsCard extends StatefulWidget {
-
   final String label;
   final Innings inn;
-  final bool isFirst;
-  const _InningsCard({required this.label, required this.inn, required this.isFirst});
+  final int setSize;
+  const _InningsCard({
+    required this.label,
+    required this.inn,
+    required this.setSize,
+  });
   @override
   State<_InningsCard> createState() => __InningsCardState();
 }
@@ -820,7 +946,7 @@ class _InningsCard extends StatefulWidget {
 class __InningsCardState extends State<_InningsCard> {
   String get label => widget.label;
   Innings get inn => widget.inn;
-  bool get isFirst => widget.isFirst;
+  int get setSize => widget.setSize;
 
 
   @override
@@ -869,13 +995,27 @@ class __InningsCardState extends State<_InningsCard> {
           child: Row(children: [
             Expanded(child: Text('Total',
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold, fontSize: 13))),
-            Text('${inn.totalRuns}/${inn.wickets} (${inn.oversDisplay} ov)',
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold, fontSize: 13)),
+            Text(
+              setSize == 5
+                  ? '${inn.totalRuns}/${inn.wickets} (${inn.balls} balls)'
+                  : '${inn.totalRuns}/${inn.wickets} (${inn.oversDisplay} ov)',
+              style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13),
+            ),
           ]),
         ),
         if (bowled.isNotEmpty) ...[
           Divider(color: Theme.of(context).colorScheme.outlineVariant, height: 1),
-          _tableHeader(['BOWLER', 'O', 'M', 'R', 'W', 'Econ']),
+          _tableHeader([
+            'BOWLER',
+            setSize == 5 ? 'B' : 'O',
+            'M',
+            'R',
+            'W',
+            'Econ'
+          ]),
           ...bowled.map((p) => _bowlerTableRow(p)),
         ],
       ]),
@@ -883,7 +1023,7 @@ class __InningsCardState extends State<_InningsCard> {
   }
 
   Widget _tableHeader(List<String> cols) => Container(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: context.cp.tableHeader,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         child: Row(children: [
           Expanded(child: Text(cols[0],
@@ -923,9 +1063,10 @@ class __InningsCardState extends State<_InningsCard> {
   }
 
   Widget _bowlerTableRow(Player p) {
-    final overs = '${p.ballsBowled ~/ 6}.${p.ballsBowled % 6}';
+    final overs =
+        setSize == 5 ? '${p.ballsBowled}' : p.setsString(setSize);
     final econ = p.ballsBowled > 0
-        ? (p.runsConceded * 6 / p.ballsBowled).toStringAsFixed(1)
+        ? (p.runsConceded / (p.ballsBowled / setSize)).toStringAsFixed(1)
         : '-';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -947,9 +1088,12 @@ class __InningsCardState extends State<_InningsCard> {
         child: Text(v,
             textAlign: TextAlign.center,
             style: TextStyle(
-                color: bold ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                color: bold
+                    ? Theme.of(context).colorScheme.onSurface
+                    : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
                 fontSize: 12,
-                fontWeight: bold ? FontWeight.bold : FontWeight.normal)),
+                fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+                fontFeatures: kTabularNumbers)),
       );
 }
 
@@ -1148,7 +1292,13 @@ class _MatchesTab extends StatelessWidget {
         MultiFormatSeriesHolder h => [
             for (final seg in h.state.segments) ...seg.matches,
           ],
-        InternationalCupHolder h => h.state.allPlayedMatches,
+        InternationalCupHolder h => [
+            ...h.state.phase1Schedule,
+            if (h.state.phase2Groups != null) ...h.state.phase2Schedule,
+            if (h.state.sf1 != null) h.state.sf1!,
+            if (h.state.sf2 != null) h.state.sf2!,
+            if (h.state.finalMatch != null) h.state.finalMatch!,
+          ],
       };
 
   @override
@@ -1277,7 +1427,7 @@ class _SquadTabState extends State<_SquadTab> {
                       ),
                       child: Text(widget.teams[i].name,
                           style: TextStyle(
-                              color: sel ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                              color: sel ? Theme.of(context).colorScheme.onPrimary : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65),
                               fontWeight: sel ? FontWeight.bold : FontWeight.normal,
                               fontSize: 13)),
                     ),
@@ -1577,7 +1727,7 @@ class _StatsTabState extends State<_StatsTab> {
                 child: Text('Batting',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                        color: _showBatting ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
+                        color: _showBatting ? Theme.of(context).colorScheme.onPrimary : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
                         fontWeight: _showBatting
                             ? FontWeight.bold
                             : FontWeight.normal,
@@ -1605,7 +1755,7 @@ class _StatsTabState extends State<_StatsTab> {
                 child: Text('Bowling',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                        color: !_showBatting ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
+                        color: !_showBatting ? Theme.of(context).colorScheme.onPrimary : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
                         fontWeight: !_showBatting
                             ? FontWeight.bold
                             : FontWeight.normal,
@@ -1638,7 +1788,7 @@ class _StatsTabState extends State<_StatsTab> {
   }
 
   Widget _battingHeader() => Container(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: context.cp.tableHeader,
         padding:
             const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         child: Row(children: [
@@ -1655,7 +1805,7 @@ class _StatsTabState extends State<_StatsTab> {
       );
 
   Widget _bowlingHeader() => Container(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: context.cp.tableHeader,
         padding:
             const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         child: Row(children: [

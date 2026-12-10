@@ -128,6 +128,7 @@ class AppDatabase {
         'wb': p.widesBowled,
         'nb': p.noBallsBowled,
         'md': p.maidens,
+        'los': p.lastOverStartRuns,
         'bap': p.battingPosition,
         'blp': p.bowlingPosition,
       };
@@ -154,6 +155,7 @@ class AppDatabase {
     p.widesBowled = m['wb'] as int? ?? 0;
     p.noBallsBowled = m['nb'] as int? ?? 0;
     p.maidens = m['md'] as int? ?? 0;
+    p.lastOverStartRuns = m['los'] as int? ?? 0;
     p.battingPosition = m['bap'] as int? ?? 0;
     p.bowlingPosition = m['blp'] as int? ?? 0;
     return p;
@@ -202,7 +204,11 @@ class AppDatabase {
 
   // ── Innings ───────────────────────────────────────────────────────────────
 
-  static Map<String, dynamic> _innToJson(Innings inn) => {
+  static Map<String, dynamic> _innToJson(
+    Innings inn, {
+    bool embedPlayers = false,
+  }) =>
+      {
         'tr': inn.totalRuns,
         'wk': inn.wickets,
         'b': inn.balls,
@@ -213,19 +219,39 @@ class AppDatabase {
         'by': inn.byes,
         'lb': inn.legByes,
         'ic': inn.isComplete,
+        'dec': inn.declared,
         'si': inn.strikerIndex,
         'ns': inn.nonStrikerIndex,
         'nbi': inn.nextBatsmanIndex,
         'cb': inn.currentBowlerIndex,
+        'psr': inn.partnershipStartRuns,
+        'psb': inn.partnershipStartBalls,
+        'pss': inn.partnershipStartStats.map(
+          (k, v) => MapEntry('$k', {'r': v.runs, 'b': v.balls}),
+        ),
         'fw': inn.fallOfWickets.map(_fowToJson).toList(),
         'ps': inn.partnerships.map(_partToJson).toList(),
+        if (embedPlayers)
+          'bp': inn.battingTeamPlayers.map(_pToJson).toList(),
+        if (embedPlayers)
+          'bwp': inn.bowlingTeamPlayers.map(_pToJson).toList(),
       };
 
   static Innings _innFromJson(
     Map<String, dynamic> m,
-    List<Player> batting,
-    List<Player> bowling,
+    List<Player> defaultBatting,
+    List<Player> defaultBowling,
   ) {
+    final batting = m['bp'] != null
+        ? (m['bp'] as List)
+            .map((p) => _pFromJson(p as Map<String, dynamic>))
+            .toList()
+        : defaultBatting;
+    final bowling = m['bwp'] != null
+        ? (m['bwp'] as List)
+            .map((p) => _pFromJson(p as Map<String, dynamic>))
+            .toList()
+        : defaultBowling;
     final inn = Innings(batting, bowling);
     inn.totalRuns = m['tr'] as int? ?? 0;
     inn.wickets = m['wk'] as int? ?? 0;
@@ -240,10 +266,24 @@ class AppDatabase {
     inn.byes = m['by'] as int? ?? 0;
     inn.legByes = m['lb'] as int? ?? 0;
     inn.isComplete = m['ic'] as bool? ?? false;
+    inn.declared = m['dec'] as bool? ?? false;
     inn.strikerIndex = m['si'] as int? ?? 0;
     inn.nonStrikerIndex = m['ns'] as int? ?? 1;
     inn.nextBatsmanIndex = m['nbi'] as int? ?? 2;
     inn.currentBowlerIndex = m['cb'] as int? ?? 0;
+    inn.partnershipStartRuns = m['psr'] as int? ?? 0;
+    inn.partnershipStartBalls = m['psb'] as int? ?? 0;
+    final rawStats = m['pss'] as Map<String, dynamic>?;
+    if (rawStats != null) {
+      inn.partnershipStartStats = {
+        for (final entry in rawStats.entries)
+          if (int.tryParse(entry.key) != null)
+            int.parse(entry.key): (
+              runs: (entry.value as Map<String, dynamic>)['r'] as int? ?? 0,
+              balls: (entry.value as Map<String, dynamic>)['b'] as int? ?? 0,
+            ),
+      };
+    }
     inn.fallOfWickets = (m['fw'] as List?)
             ?.map((f) => _fowFromJson(f as Map<String, dynamic>))
             .toList() ??
@@ -264,6 +304,8 @@ class AppDatabase {
         'p2': s.team2Players.map(_piToJson).toList(),
         'f': s.format.index,
         'd': s.days,
+        'iso': s.isSuperOver,
+        if (s.customOvers != null) 'co': s.customOvers,
       };
 
   static MatchSetup _setupFromJson(Map<String, dynamic> m) => MatchSetup(
@@ -277,6 +319,8 @@ class AppDatabase {
             .toList(),
         format: MatchFormat.values[m['f'] as int],
         days: m['d'] as int? ?? 5,
+        isSuperOver: m['iso'] as bool? ?? false,
+        customOvers: m['co'] as int?,
       );
 
   // ── MatchState ─────────────────────────────────────────────────────────────
@@ -287,6 +331,7 @@ class AppDatabase {
       't1p': ms.team1Players.map(_pToJson).toList(),
       't2p': ms.team2Players.map(_pToJson).toList(),
       'tbf': ms.team1BatsFirst,
+      'foe': ms.followOnEnforced,
       'ci': ms.currentInnings,
       'mo': ms.matchOver,
       'mr': ms.matchResult,
@@ -294,8 +339,12 @@ class AppDatabase {
       'i1': _innToJson(ms.innings1),
     };
     if (ms.currentInnings >= 2) m['i2'] = _innToJson(ms.innings2);
-    if (ms.innings3 != null) m['i3'] = _innToJson(ms.innings3!);
-    if (ms.innings4 != null) m['i4'] = _innToJson(ms.innings4!);
+    if (ms.innings3 != null) {
+      m['i3'] = _innToJson(ms.innings3!, embedPlayers: true);
+    }
+    if (ms.innings4 != null) {
+      m['i4'] = _innToJson(ms.innings4!, embedPlayers: true);
+    }
     return m;
   }
 
@@ -310,30 +359,37 @@ class AppDatabase {
         .map((p) => _pFromJson(p as Map<String, dynamic>))
         .toList();
     ms.team1BatsFirst = m['tbf'] as bool;
+    ms.followOnEnforced = m['foe'] as bool? ?? false;
     ms.currentInnings = m['ci'] as int;
     ms.matchOver = m['mo'] as bool? ?? false;
     ms.matchResult = m['mr'] as String? ?? '';
     ms.winnerName = m['wn'] as String? ?? '';
 
-    final bat1 = ms.team1BatsFirst ? ms.team1Players : ms.team2Players;
-    final bowl1 = ms.team1BatsFirst ? ms.team2Players : ms.team1Players;
-    ms.innings1 = _innFromJson(m['i1'] as Map<String, dynamic>, bat1, bowl1);
+    List<Player> batFor(int innNum) =>
+        ms.isTeam1BattingIn(innNum) ? ms.team1Players : ms.team2Players;
+    List<Player> bowlFor(int innNum) =>
+        ms.isTeam1BattingIn(innNum) ? ms.team2Players : ms.team1Players;
+
+    ms.innings1 =
+        _innFromJson(m['i1'] as Map<String, dynamic>, batFor(1), bowlFor(1));
 
     if (m['i2'] != null) {
-      final bat2 = ms.team1BatsFirst ? ms.team2Players : ms.team1Players;
-      final bowl2 = ms.team1BatsFirst ? ms.team1Players : ms.team2Players;
       ms.innings2 =
-          _innFromJson(m['i2'] as Map<String, dynamic>, bat2, bowl2);
+          _innFromJson(m['i2'] as Map<String, dynamic>, batFor(2), bowlFor(2));
     }
     if (m['i3'] != null) {
-      ms.innings3 =
-          _innFromJson(m['i3'] as Map<String, dynamic>, bat1, bowl1);
+      ms.innings3 = _innFromJson(
+        m['i3'] as Map<String, dynamic>,
+        batFor(3).map((p) => p.cloneConfig()).toList(),
+        bowlFor(3).map((p) => p.cloneConfig()).toList(),
+      );
     }
     if (m['i4'] != null) {
-      final bat2 = ms.team1BatsFirst ? ms.team2Players : ms.team1Players;
-      final bowl2 = ms.team1BatsFirst ? ms.team1Players : ms.team2Players;
-      ms.innings4 =
-          _innFromJson(m['i4'] as Map<String, dynamic>, bat2, bowl2);
+      ms.innings4 = _innFromJson(
+        m['i4'] as Map<String, dynamic>,
+        batFor(4).map((p) => p.cloneConfig()).toList(),
+        bowlFor(4).map((p) => p.cloneConfig()).toList(),
+      );
     }
     return ms;
   }

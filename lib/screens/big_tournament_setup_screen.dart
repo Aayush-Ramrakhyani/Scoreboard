@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../tournament_models.dart';
 import '../saved_template.dart';
 import '../services/template_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/tap_scale.dart';
 import 'squad_entry.dart';
 import 'tournament_home_screen.dart';
 
@@ -49,6 +51,7 @@ class BigTournamentSetupScreen extends StatefulWidget {
 
 class _BigTournamentSetupScreenState extends State<BigTournamentSetupScreen> {
   int _step = 0;
+  bool _goingForward = true;
 
   // Config
   int _numTeams = 8;
@@ -131,7 +134,10 @@ class _BigTournamentSetupScreenState extends State<BigTournamentSetupScreen> {
     if (_step == 0) {
       if (_preset == null) { _snack('Select a tournament format'); return; }
       _applyDefaultGroups();
-      setState(() => _step = 1);
+      setState(() {
+        _goingForward = true;
+        _step = 1;
+      });
       return;
     }
 
@@ -140,7 +146,10 @@ class _BigTournamentSetupScreenState extends State<BigTournamentSetupScreen> {
       final names = _nameCtrl.map((c) => c.text.trim()).toList();
       if (names.any((n) => n.isEmpty)) { _snack('Enter all team names'); return; }
       if (names.toSet().length != names.length) { _snack('Team names must be unique'); return; }
-      setState(() => _step = 2);
+      setState(() {
+        _goingForward = true;
+        _step = 2;
+      });
       return;
     }
 
@@ -148,11 +157,18 @@ class _BigTournamentSetupScreenState extends State<BigTournamentSetupScreen> {
       final i = _squadTeamIndex;
       final err = validateSquad(_squads[i], _nameCtrl[i].text.trim(), min: 18, max: 21);
       if (err != null) { _snack(err); return; }
-      setState(() => _step++);
+      if (_step == _totalSteps - 1) {
+        _startTournament();
+      } else {
+        setState(() {
+          _goingForward = true;
+          _step++;
+        });
+      }
       return;
     }
 
-    // Group assignment step or final
+    // Group assignment step
     _startTournament();
   }
 
@@ -230,20 +246,44 @@ class _BigTournamentSetupScreenState extends State<BigTournamentSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final targetProgress =
+        _totalSteps > 1 ? (_step / (_totalSteps - 1)).clamp(0.0, 1.0) : 0.0;
     return Scaffold(
       appBar: AppBar(
-        title: Text('Big Tournament Setup',
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold)),
+        title: const Text('Big Tournament Setup'),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(4),
-          child: LinearProgressIndicator(
-            value: _totalSteps > 1 ? _step / (_totalSteps - 1) : 0,
-            backgroundColor: Theme.of(context).colorScheme.outlineVariant,
-            valueColor: AlwaysStoppedAnimation(Theme.of(context).colorScheme.primary),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: targetProgress),
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+            builder: (_, val, __) => LinearProgressIndicator(
+              value: val,
+              backgroundColor: context.cs.outlineVariant,
+              valueColor: AlwaysStoppedAnimation(context.cp.gold),
+            ),
           ),
         ),
       ),
-      body: _buildCurrentStep(),
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 240),
+        transitionBuilder: (child, anim) {
+          final offset = Offset(_goingForward ? 0.12 : -0.12, 0);
+          return FadeTransition(
+            opacity: anim,
+            child: SlideTransition(
+              position: Tween(begin: offset, end: Offset.zero)
+                  .chain(CurveTween(curve: Curves.easeOutCubic))
+                  .animate(anim),
+              child: child,
+            ),
+          );
+        },
+        child: KeyedSubtree(
+          key: ValueKey(_step),
+          child: _buildCurrentStep(),
+        ),
+      ),
       bottomNavigationBar: _buildNavBar(),
     );
   }
@@ -275,7 +315,7 @@ class _BigTournamentSetupScreenState extends State<BigTournamentSetupScreen> {
                 _numTeams = n;
                 _rebuildTeams(n);
               }),
-              child: _chip('$n', sel, Theme.of(context).colorScheme.primary),
+              child: _chip('$n', sel, context.cp.accent),
             );
           }).toList(),
         ),
@@ -284,7 +324,7 @@ class _BigTournamentSetupScreenState extends State<BigTournamentSetupScreen> {
         const SizedBox(height: 10),
         if (presets.isEmpty)
           Text('No valid formats for this team count.',
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54)))
+              style: TextStyle(color: context.cs.onSurface.withValues(alpha: 0.54)))
         else
           ...presets.map((p) {
             final sel = _preset == p;
@@ -295,25 +335,24 @@ class _BigTournamentSetupScreenState extends State<BigTournamentSetupScreen> {
                 margin: const EdgeInsets.only(bottom: 8),
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: sel
-                      ? Colors.amber.shade800.withValues(alpha:0.25)
-                      : Theme.of(context).colorScheme.surface,
+                  color: sel ? context.cp.goldSoft : context.cs.surface,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                      color: sel ? Colors.amber : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)),
+                      color: sel ? context.cp.gold : context.cp.cardBorder,
+                      width: sel ? 1.5 : 1),
                 ),
                 child: Row(children: [
                   Icon(
                       sel ? Icons.radio_button_checked : Icons.radio_button_off,
-                      color: sel ? Colors.amber : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
+                      color: sel ? context.cp.gold : context.cs.onSurface.withValues(alpha: 0.38),
                       size: 20),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(p.description,
                         style: TextStyle(
-                            color: sel ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                            color: context.cs.onSurface,
                             fontSize: 13,
-                            fontWeight: sel ? FontWeight.bold : FontWeight.normal)),
+                            fontWeight: sel ? FontWeight.bold : FontWeight.w500)),
                   ),
                 ]),
               ),
@@ -337,16 +376,18 @@ class _BigTournamentSetupScreenState extends State<BigTournamentSetupScreen> {
                 duration: const Duration(milliseconds: 150),
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 decoration: BoxDecoration(
-                  color: sel ? Colors.amber.shade800.withValues(alpha:0.35) : Theme.of(context).colorScheme.surface,
+                  color: sel ? context.cp.goldSoft : context.cs.surface,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: sel ? Colors.amber : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)),
+                  border: Border.all(
+                      color: sel ? context.cp.gold : context.cp.cardBorder,
+                      width: sel ? 1.5 : 1),
                 ),
                 child: Column(children: [
                   Text(f.$2, style: TextStyle(
-                      color: sel ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                      fontWeight: sel ? FontWeight.bold : FontWeight.normal,
+                      color: context.cs.onSurface,
+                      fontWeight: sel ? FontWeight.bold : FontWeight.w500,
                       fontSize: 13)),
-                  Text(f.$3, style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38), fontSize: 10)),
+                  Text(f.$3, style: TextStyle(color: context.cs.onSurface.withValues(alpha: 0.5), fontSize: 10)),
                 ]),
               ),
             );
@@ -375,8 +416,8 @@ class _BigTournamentSetupScreenState extends State<BigTournamentSetupScreen> {
                     radius: 14,
                     backgroundColor: Colors.amber.shade800,
                     child: Text('${i + 1}',
-                        style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurface, fontSize: 11)),
+                        style: const TextStyle(
+                            color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
                   ),
                   hintText: 'Team ${i + 1}',
                   hintStyle: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.3)),
@@ -508,7 +549,10 @@ class _BigTournamentSetupScreenState extends State<BigTournamentSetupScreen> {
       child: Row(children: [
         if (!isFirst)
           OutlinedButton(
-            onPressed: () => setState(() => _step--),
+            onPressed: () => setState(() {
+              _goingForward = false;
+              _step--;
+            }),
             style: OutlinedButton.styleFrom(
               foregroundColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
               side: BorderSide(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.3)),
@@ -519,18 +563,21 @@ class _BigTournamentSetupScreenState extends State<BigTournamentSetupScreen> {
             child: const Text('Back'),
           ),
         const Spacer(),
-        ElevatedButton(
-          onPressed: _nextStep,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.amber.shade800,
-            foregroundColor: Theme.of(context).colorScheme.onSurface,
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-            textStyle: const TextStyle(
-                fontSize: 15, fontWeight: FontWeight.bold),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10)),
+        TapScale(
+          onTap: _nextStep,
+          child: ElevatedButton(
+            onPressed: _nextStep,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.amber.shade800,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+              textStyle: const TextStyle(
+                  fontSize: 15, fontWeight: FontWeight.bold),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+            ),
+            child: Text(isLast ? 'Start Tournament' : 'Next'),
           ),
-          child: Text(isLast ? 'Start Tournament' : 'Next'),
         ),
       ]),
     );

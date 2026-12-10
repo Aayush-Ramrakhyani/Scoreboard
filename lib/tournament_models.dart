@@ -27,7 +27,9 @@ class TournamentMatch {
 
   bool get isPlayed => result != null;
   String get winnerName => result?.winnerName ?? '';
-  bool get isTie => isPlayed && winnerName.isEmpty;
+  bool get isDraw =>
+      isPlayed && (result?.matchResult.toLowerCase().contains('drawn') ?? false);
+  bool get isTie => isPlayed && winnerName.isEmpty && !isDraw;
 }
 
 /// Points-table row for one team: W/L/T, run-rate, and total points.
@@ -54,6 +56,7 @@ void _applyMatchResult(
     TournamentMatch match, TeamStanding s1, TeamStanding s2, int ballsPerInnings) {
   final ms = match.result!;
   final maxBalls = ballsPerInnings;
+  final setSize = ms.setup.setSize.toDouble();
 
   if (match.isTie) {
     s1.tied++;
@@ -61,7 +64,7 @@ void _applyMatchResult(
   } else if (match.winnerName == s1.teamName) {
     s1.won++;
     s2.lost++;
-  } else {
+  } else if (match.winnerName == s2.teamName) {
     s2.won++;
     s1.lost++;
   }
@@ -78,18 +81,22 @@ void _applyMatchResult(
   }
 
   final inn1 = ms.innings1;
-  final b1 = inn1.wickets >= 10 ? maxBalls.toDouble() : inn1.balls.toDouble();
+  final b1 = inn1.wickets >= ms.setup.maxWickets
+      ? maxBalls.toDouble()
+      : inn1.balls.toDouble();
   bf.runsScored += inn1.totalRuns;
-  bf.oversFaced += b1 / 6.0;
+  bf.oversFaced += b1 / setSize;
   bs.runsConceded += inn1.totalRuns;
-  bs.oversBowled += b1 / 6.0;
+  bs.oversBowled += b1 / setSize;
 
   final inn2 = ms.innings2;
-  final b2 = inn2.wickets >= 10 ? maxBalls.toDouble() : inn2.balls.toDouble();
+  final b2 = inn2.wickets >= ms.setup.maxWickets
+      ? maxBalls.toDouble()
+      : inn2.balls.toDouble();
   bs.runsScored += inn2.totalRuns;
-  bs.oversFaced += b2 / 6.0;
+  bs.oversFaced += b2 / setSize;
   bf.runsConceded += inn2.totalRuns;
-  bf.oversBowled += b2 / 6.0;
+  bf.oversBowled += b2 / setSize;
 }
 
 class TournamentGroup {
@@ -216,6 +223,7 @@ class SeriesState {
   int winsFor(String name) =>
       matches.where((m) => m.isPlayed && m.winnerName == name).length;
   int get ties => matches.where((m) => m.isPlayed && m.isTie).length;
+  int get draws => matches.where((m) => m.isPlayed && m.isDraw).length;
   bool get isComplete => matches.every((m) => m.isPlayed);
 
   String get seriesResult {
@@ -463,6 +471,7 @@ class FormatSegment {
   int winsFor(String name) =>
       matches.where((m) => m.isPlayed && m.winnerName == name).length;
   int get ties => matches.where((m) => m.isPlayed && m.isTie).length;
+  int get draws => matches.where((m) => m.isPlayed && m.isDraw).length;
 
   /// Returns winner name, empty string for tie, null if undecided.
   String? get winner {

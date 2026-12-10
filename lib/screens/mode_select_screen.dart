@@ -5,6 +5,8 @@ import '../main.dart';
 import '../saved_template.dart';
 import '../services/firebase_service.dart';
 import '../services/template_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/tap_scale.dart';
 import 'history_screen.dart';
 import 'watch_live_screen.dart';
 import 'login_screen.dart';
@@ -221,133 +223,251 @@ class _ModeSelectScreenState extends State<ModeSelectScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final cs = context.cs;
+    final cp = context.cp;
     final hasResume = _hasSavedMatch || _hasSavedTournament;
 
     return Scaffold(
-      body: SingleChildScrollView(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildProfileBar(cs),
-                  const SizedBox(height: 24),
-                  Icon(Icons.sports_cricket, color: cs.onSurface, size: 64),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Cricket Scoreboard',
-                    style: TextStyle(
-                        color: cs.onSurface,
-                        fontSize: 28,
-                        fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Choose a match format to begin',
-                    style: TextStyle(
-                        color: cs.onSurface.withValues(alpha: 0.55),
-                        fontSize: 15),
-                  ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 540),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 18, 24, 32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildProfileBar(cs),
+                    const SizedBox(height: 22),
+                    StaggeredEntrance(
+                      index: 0,
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 64,
+                            height: 64,
+                            decoration: BoxDecoration(
+                              color: cp.accentSoft,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(Icons.sports_cricket,
+                                color: cp.accent, size: 34),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Cricket Scoreboard',
+                            style: TextStyle(
+                                color: cs.onSurface,
+                                fontSize: 26,
+                                fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Choose a match format to begin',
+                            style: TextStyle(
+                                color: cs.onSurface.withValues(alpha: 0.55),
+                                fontSize: 14),
+                          ),
+                        ],
+                      ),
+                    ),
 
-                  if (hasResume) ...[
-                    const SizedBox(height: 36),
-                    Row(children: [
-                      Icon(Icons.history,
-                          color: cs.onSurface.withValues(alpha: 0.7), size: 14),
-                      const SizedBox(width: 6),
-                      Text('RESUME',
-                          style: TextStyle(
-                              color: cs.onSurface.withValues(alpha: 0.7),
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 1.5)),
-                    ]),
-                    const SizedBox(height: 10),
-                    if (_hasSavedMatch)
-                      _resumeCard(
-                        cs: cs,
-                        icon: Icons.sports_cricket,
-                        title: 'Resume Match',
-                        subtitle: 'Continue your in-progress game',
-                        onTap: _resumeMatch,
-                      ),
-                    if (_hasSavedMatch && _hasSavedTournament)
+                    if (hasResume) ...[
+                      const SizedBox(height: 28),
+                      Row(children: [
+                        Icon(Icons.history, color: cp.accent, size: 14),
+                        const SizedBox(width: 6),
+                        Text('RESUME',
+                            style: TextStyle(
+                                color: cp.accent,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1.5)),
+                      ]),
                       const SizedBox(height: 10),
-                    if (_hasSavedTournament)
-                      _resumeCard(
+                      if (_hasSavedMatch)
+                        StaggeredEntrance(
+                          index: 1,
+                          child: _resumeCard(
+                            cs: cs,
+                            cp: cp,
+                            icon: Icons.sports_cricket,
+                            title: 'Resume Match',
+                            subtitle: 'Continue your in-progress game',
+                            onTap: _resumeMatch,
+                          ),
+                        ),
+                      if (_hasSavedMatch && _hasSavedTournament)
+                        const SizedBox(height: 10),
+                      if (_hasSavedTournament)
+                        StaggeredEntrance(
+                          index: 2,
+                          child: _resumeCard(
+                            cs: cs,
+                            cp: cp,
+                            icon: Icons.emoji_events,
+                            title: 'Resume Tournament',
+                            subtitle: 'Continue your in-progress tournament',
+                            onTap: _resumeTournament,
+                          ),
+                        ),
+                      const SizedBox(height: 20),
+                      Divider(color: cs.outlineVariant),
+                    ],
+
+                    const SizedBox(height: 22),
+                    StaggeredEntrance(
+                      index: 2,
+                      child: _modeCard(
                         cs: cs,
-                        icon: Icons.emoji_events,
-                        title: 'Resume Tournament',
-                        subtitle: 'Continue your in-progress tournament',
-                        onTap: _resumeTournament,
+                        accent: cp.accent,
+                        icon: Icons.sports_cricket,
+                        title: 'Single Match',
+                        subtitle: 'One-off game between two teams',
+                        onTap: () => Navigator.push(context,
+                            MaterialPageRoute(builder: (_) => const SetupScreen())),
                       ),
+                    ),
+                    const SizedBox(height: 12),
+                    StaggeredEntrance(
+                      index: 3,
+                      child: _modeCard(
+                        cs: cs,
+                        accent: cp.bye,
+                        icon: Icons.replay,
+                        title: 'Series',
+                        subtitle: 'Multiple matches — winner by most wins',
+                        onTap: () => _launch('series'),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    StaggeredEntrance(
+                      index: 4,
+                      child: _modeCard(
+                        cs: cs,
+                        accent: cp.wide,
+                        icon: Icons.view_list_rounded,
+                        title: 'Multi-Format Series',
+                        subtitle:
+                            'Mix T20 + ODI + Test · separate winner per format',
+                        onTap: () => _launch('multiformat'),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    StaggeredEntrance(
+                      index: 5,
+                      child: _modeCard(
+                        cs: cs,
+                        accent: cp.four,
+                        icon: Icons.group,
+                        title: 'Tri-Series',
+                        subtitle: '3 teams · 6 league matches · top 2 play Final',
+                        onTap: () => _launch('triseries'),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    StaggeredEntrance(
+                      index: 6,
+                      child: _modeCard(
+                        cs: cs,
+                        accent: cp.gold,
+                        icon: Icons.emoji_events,
+                        title: 'Big Tournament',
+                        subtitle: 'Groups · Super Groups · Semis · Final',
+                        onTap: () => _launch('tournament'),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    StaggeredEntrance(
+                      index: 7,
+                      child: _modeCard(
+                        cs: cs,
+                        accent: cp.six,
+                        icon: Icons.public,
+                        title: 'International Cup',
+                        subtitle:
+                            'ODI WC · T20 WC · Asia Cup · Champions Trophy',
+                        onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) =>
+                                    const InternationalCupSetupScreen())),
+                      ),
+                    ),
                     const SizedBox(height: 24),
                     Divider(color: cs.outlineVariant),
+                    const SizedBox(height: 16),
+                    StaggeredEntrance(
+                      index: 8,
+                      child: Column(
+                        children: [
+                          Row(children: [
+                            Expanded(
+                              child: _utilityTile(
+                                cs: cs,
+                                accent: cp.six,
+                                icon: Icons.groups,
+                                title: 'My Teams',
+                                subtitle: 'Saved squads',
+                                onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                        builder: (_) => const MyTeamsScreen())),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _utilityTile(
+                                cs: cs,
+                                accent: cp.four,
+                                icon: Icons.bookmark_outlined,
+                                title: 'My Setups',
+                                subtitle: 'Saved seasons',
+                                onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                        builder: (_) =>
+                                            const SavedTemplatesScreen())),
+                              ),
+                            ),
+                          ]),
+                          const SizedBox(height: 12),
+                          Row(children: [
+                            Expanded(
+                              child: _utilityTile(
+                                cs: cs,
+                                accent: cp.gold,
+                                icon: Icons.history,
+                                title: 'History',
+                                subtitle: 'Past results',
+                                onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                        builder: (_) => const HistoryScreen())),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _utilityTile(
+                                cs: cs,
+                                accent: cp.accent,
+                                icon: Icons.wifi_tethering,
+                                title: 'Watch Live',
+                                subtitle: 'Enter live code',
+                                onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                        builder: (_) =>
+                                            const WatchLiveScreen())),
+                              ),
+                            ),
+                          ]),
+                        ],
+                      ),
+                    ),
                   ],
-
-                  const SizedBox(height: 28),
-                  _modeCard(cs: cs, icon: Icons.sports_cricket,
-                      title: 'Single Match',
-                      subtitle: 'One-off game between two teams',
-                      onTap: () => Navigator.push(context,
-                          MaterialPageRoute(builder: (_) => const SetupScreen()))),
-                  const SizedBox(height: 14),
-                  _modeCard(cs: cs, icon: Icons.replay,
-                      title: 'Series',
-                      subtitle: 'Multiple matches — winner by most wins',
-                      onTap: () => _launch('series')),
-                  const SizedBox(height: 14),
-                  _modeCard(cs: cs, icon: Icons.view_list_rounded,
-                      title: 'Multi-Format Series',
-                      subtitle: 'Mix T20 + ODI + Test · separate winner per format',
-                      onTap: () => _launch('multiformat')),
-                  const SizedBox(height: 14),
-                  _modeCard(cs: cs, icon: Icons.group,
-                      title: 'Tri-Series',
-                      subtitle: '3 teams · 6 league matches · top 2 play Final',
-                      onTap: () => _launch('triseries')),
-                  const SizedBox(height: 14),
-                  _modeCard(cs: cs, icon: Icons.emoji_events,
-                      title: 'Big Tournament',
-                      subtitle: 'Groups · Super Groups · Semis · Final',
-                      onTap: () => _launch('tournament')),
-                  const SizedBox(height: 14),
-                  _modeCard(cs: cs, icon: Icons.public,
-                      title: 'International Cup',
-                      subtitle: 'ODI WC · T20 WC · Asia Cup · Champions Trophy',
-                      onTap: () => Navigator.push(context, MaterialPageRoute(
-                          builder: (_) => const InternationalCupSetupScreen()))),
-                  const SizedBox(height: 28),
-                  Divider(color: cs.outlineVariant),
-                  const SizedBox(height: 14),
-                  _modeCard(cs: cs, icon: Icons.groups,
-                      title: 'My Teams',
-                      subtitle: 'Save & manage your squads for reuse',
-                      onTap: () => Navigator.push(context,
-                          MaterialPageRoute(builder: (_) => const MyTeamsScreen()))),
-                  const SizedBox(height: 14),
-                  _modeCard(cs: cs, icon: Icons.bookmark_outlined,
-                      title: 'My Setups',
-                      subtitle: 'Saved tournament & series templates · replay seasons',
-                      onTap: () => Navigator.push(context,
-                          MaterialPageRoute(builder: (_) => const SavedTemplatesScreen()))),
-                  const SizedBox(height: 14),
-                  _modeCard(cs: cs, icon: Icons.history,
-                      title: 'History',
-                      subtitle: 'View all past matches & tournaments',
-                      onTap: () => Navigator.push(context,
-                          MaterialPageRoute(builder: (_) => const HistoryScreen()))),
-                  const SizedBox(height: 14),
-                  _modeCard(cs: cs, icon: Icons.wifi_tethering,
-                      title: 'Watch Live',
-                      subtitle: 'View a live match or tournament — enter the code',
-                      onTap: () => Navigator.push(context,
-                          MaterialPageRoute(builder: (_) => const WatchLiveScreen()))),
-                ],
+                ),
               ),
             ),
           ),
@@ -395,10 +515,18 @@ class _ModeSelectScreenState extends State<ModeSelectScreen> {
             onTapDown: (d) => toggleTheme(origin: d.globalPosition),
             child: Padding(
               padding: const EdgeInsets.all(8),
-              child: Icon(
-                isLight ? Icons.dark_mode : Icons.light_mode,
-                color: cs.onSurface.withValues(alpha: 0.6),
-                size: 20,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 260),
+                transitionBuilder: (child, anim) => RotationTransition(
+                  turns: Tween(begin: 0.75, end: 1.0).animate(anim),
+                  child: ScaleTransition(scale: anim, child: child),
+                ),
+                child: Icon(
+                  isLight ? Icons.dark_mode : Icons.light_mode,
+                  key: ValueKey(isLight),
+                  color: cs.onSurface.withValues(alpha: 0.7),
+                  size: 20,
+                ),
               ),
             ),
           ),
@@ -418,35 +546,36 @@ class _ModeSelectScreenState extends State<ModeSelectScreen> {
 
   Widget _resumeCard({
     required ColorScheme cs,
+    required CricketPalette cp,
     required IconData icon,
     required String title,
     required String subtitle,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
+    return TapScale(
+      haptic: true,
       onTap: onTap,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         decoration: BoxDecoration(
-          color: cs.onSurface.withValues(alpha: 0.07),
+          color: cp.accentSoft,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: cs.onSurface.withValues(alpha: 0.25),
-              width: 1.5),
+          border: Border.all(color: cp.accent.withValues(alpha: 0.45), width: 1.4),
         ),
         child: Row(children: [
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: cs.onSurface.withValues(alpha: 0.1),
+              color: cp.accent.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(10),
             ),
-            child:
-                Icon(icon, color: cs.onSurface.withValues(alpha: 0.8), size: 24),
+            child: Icon(icon, color: cp.accent, size: 22),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title,
                       style: TextStyle(
@@ -456,12 +585,11 @@ class _ModeSelectScreenState extends State<ModeSelectScreen> {
                   const SizedBox(height: 2),
                   Text(subtitle,
                       style: TextStyle(
-                          color: cs.onSurface.withValues(alpha: 0.55),
+                          color: cs.onSurface.withValues(alpha: 0.6),
                           fontSize: 12)),
                 ]),
           ),
-          Icon(Icons.play_circle,
-              color: cs.onSurface.withValues(alpha: 0.7), size: 28),
+          Icon(Icons.play_circle_fill, color: cp.accent, size: 28),
         ]),
       ),
     );
@@ -469,48 +597,101 @@ class _ModeSelectScreenState extends State<ModeSelectScreen> {
 
   Widget _modeCard({
     required ColorScheme cs,
+    required Color accent,
     required IconData icon,
     required String title,
     required String subtitle,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
+    return TapScale(
+      haptic: true,
       onTap: onTap,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
         decoration: BoxDecoration(
           color: cs.surface,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: cs.outlineVariant),
+          border: Border.all(color: context.cp.cardBorder),
         ),
         child: Row(children: [
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: cs.onSurface.withValues(alpha: 0.1),
+              color: accent.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, color: cs.onSurface, size: 26),
+            child: Icon(icon, color: accent, size: 24),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title,
                       style: TextStyle(
                           color: cs.onSurface,
-                          fontSize: 16,
+                          fontSize: 15,
                           fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   Text(subtitle,
                       style: TextStyle(
-                          color: cs.onSurface.withValues(alpha: 0.55),
-                          fontSize: 13)),
+                          color: cs.onSurface.withValues(alpha: 0.58),
+                          fontSize: 12.5)),
                 ]),
           ),
           Icon(Icons.chevron_right,
-              color: cs.onSurface.withValues(alpha: 0.5)),
+              color: cs.onSurface.withValues(alpha: 0.45)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _utilityTile({
+    required ColorScheme cs,
+    required Color accent,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return TapScale(
+      haptic: true,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: cs.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: context.cp.cardBorder),
+        ),
+        child: Row(children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(icon, color: accent, size: 20),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: cs.onSurface,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.bold)),
+                  Text(subtitle,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: cs.onSurface.withValues(alpha: 0.55),
+                          fontSize: 11)),
+                ]),
+          ),
         ]),
       ),
     );

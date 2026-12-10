@@ -3,6 +3,8 @@ import '../tournament_models.dart';
 import '../database/app_database.dart';
 import '../saved_template.dart';
 import '../services/template_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/tap_scale.dart';
 import 'squad_entry.dart';
 import 'tournament_home_screen.dart';
 
@@ -38,6 +40,8 @@ class _SeriesSetupScreenState extends State<SeriesSetupScreen>
   @override
   void dispose() {
     _tab.dispose();
+    _t1Ctrl.dispose();
+    _t2Ctrl.dispose();
     for (final p in _squad1) { p.dispose(); }
     for (final p in _squad2) { p.dispose(); }
     super.dispose();
@@ -155,8 +159,8 @@ class _SeriesSetupScreenState extends State<SeriesSetupScreen>
               icon: const Icon(Icons.add),
               label: Text(btnLabel),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.teal.shade700,
-                foregroundColor: Theme.of(context).colorScheme.onSurface,
+                backgroundColor: context.cp.bye,
+                foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
@@ -211,8 +215,8 @@ class _SeriesSetupScreenState extends State<SeriesSetupScreen>
                   icon: const Icon(Icons.play_circle_outline),
                   label: const Text('Resume', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.teal.shade700,
-                    foregroundColor: Theme.of(context).colorScheme.onSurface,
+                    backgroundColor: context.cp.bye,
+                    foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
@@ -238,9 +242,9 @@ class _SeriesSetupScreenState extends State<SeriesSetupScreen>
             style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold)),
         bottom: TabBar(
           controller: _tab,
-          labelColor: Theme.of(context).colorScheme.primary,
-          unselectedLabelColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
-          indicatorColor: Theme.of(context).colorScheme.primary,
+          labelColor: context.cs.onSurface,
+          unselectedLabelColor: context.cs.onSurface.withValues(alpha: 0.5),
+          indicatorColor: context.cp.accent,
           tabs: [
             const Tab(text: 'Continue'),
             const Tab(text: 'Series Info'),
@@ -255,11 +259,11 @@ class _SeriesSetupScreenState extends State<SeriesSetupScreen>
           _buildContinueTab(),
           _buildInfo(),
           Column(children: [
-            _teamHeader(_t1Ctrl, Theme.of(context).colorScheme.primary, _squad1),
+            _teamHeader(_t1Ctrl, context.cp.accent, _squad1),
             Expanded(
                 child: SquadEntryWidget(
                     players: _squad1,
-                    accentColor: Theme.of(context).colorScheme.primary,
+                    accentColor: context.cp.accent,
                     onAddPlayer: _squad1.length < 21
                         ? () => setState(() => _squad1
                             .add(PlayerSetupData('Player ${_squad1.length + 1}')))
@@ -272,11 +276,11 @@ class _SeriesSetupScreenState extends State<SeriesSetupScreen>
                         : null)),
           ]),
           Column(children: [
-            _teamHeader(_t2Ctrl, Colors.blue.shade700, _squad2),
+            _teamHeader(_t2Ctrl, context.cp.four, _squad2),
             Expanded(
                 child: SquadEntryWidget(
                     players: _squad2,
-                    accentColor: Colors.blue.shade700,
+                    accentColor: context.cp.four,
                     onAddPlayer: _squad2.length < 21
                         ? () => setState(() => _squad2
                             .add(PlayerSetupData('Player ${_squad2.length + 1}')))
@@ -317,14 +321,14 @@ class _SeriesSetupScreenState extends State<SeriesSetupScreen>
                 duration: const Duration(milliseconds: 150),
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 decoration: BoxDecoration(
-                  color: sel ? Colors.teal.shade700 : Theme.of(context).colorScheme.surface,
+                  color: sel ? context.cp.bye : context.cs.surface,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                      color: sel ? Colors.tealAccent : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)),
+                      color: sel ? context.cp.bye : context.cp.cardBorder),
                 ),
                 child: Text('$n ${n == 1 ? "Match" : "Matches"}',
                     style: TextStyle(
-                        color: sel ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                        color: sel ? Colors.white : context.cs.onSurface.withValues(alpha: 0.7),
                         fontWeight: sel ? FontWeight.bold : FontWeight.normal)),
               ),
             );
@@ -333,19 +337,25 @@ class _SeriesSetupScreenState extends State<SeriesSetupScreen>
         const SizedBox(height: 8),
         Text(
           'All $_matchCount matches will be played. Winner = most wins.',
-          style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38), fontSize: 12),
+          style: TextStyle(color: context.cs.onSurface.withValues(alpha: 0.5), fontSize: 12),
         ),
         const SizedBox(height: 32),
-        ElevatedButton(
-          onPressed: _start,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.teal.shade700,
-            foregroundColor: Theme.of(context).colorScheme.onSurface,
-            padding: const EdgeInsets.symmetric(vertical: 18),
-            textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        TapScale(
+          onTap: _start,
+          child: SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _start,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: context.cp.bye,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: const Text('Start Series'),
+            ),
           ),
-          child: const Text('Start Series'),
         ),
       ]),
     );
@@ -356,13 +366,16 @@ class _SeriesSetupScreenState extends State<SeriesSetupScreen>
       (MatchFormat.t10, 'T10', '10 overs'),
       (MatchFormat.t20, 'T20', '20 overs'),
       (MatchFormat.odi, 'ODI', '50 overs'),
+      (MatchFormat.hundred, 'Hundred', '100 balls'),
       (MatchFormat.test, 'Test', '2 innings each'),
     ];
+    final cs = context.cs;
+    final cp = context.cp;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('MATCH FORMAT',
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54), fontSize: 10,
+            style: TextStyle(color: cs.onSurface.withValues(alpha: 0.55), fontSize: 10,
                 fontWeight: FontWeight.bold, letterSpacing: 1.5)),
         const SizedBox(height: 10),
         Wrap(
@@ -375,16 +388,18 @@ class _SeriesSetupScreenState extends State<SeriesSetupScreen>
                 duration: const Duration(milliseconds: 150),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: sel ? Colors.teal.shade700.withValues(alpha:0.45) : Theme.of(context).colorScheme.surface,
+                  color: sel ? cp.bye.withValues(alpha: 0.16) : cs.surface,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: sel ? Colors.tealAccent : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)),
+                  border: Border.all(
+                      color: sel ? cp.bye : cp.cardBorder,
+                      width: sel ? 1.5 : 1),
                 ),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(f.$2, style: TextStyle(
-                      color: sel ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                      fontWeight: sel ? FontWeight.bold : FontWeight.normal,
+                      color: cs.onSurface,
+                      fontWeight: sel ? FontWeight.bold : FontWeight.w500,
                       fontSize: 13)),
-                  Text(f.$3, style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38), fontSize: 11)),
+                  Text(f.$3, style: TextStyle(color: cs.onSurface.withValues(alpha: 0.5), fontSize: 11)),
                 ]),
               ),
             );
@@ -393,7 +408,7 @@ class _SeriesSetupScreenState extends State<SeriesSetupScreen>
         if (_format == MatchFormat.test) ...[
           const SizedBox(height: 14),
           Text('NUMBER OF DAYS',
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54), fontSize: 10,
+              style: TextStyle(color: cs.onSurface.withValues(alpha: 0.55), fontSize: 10,
                   fontWeight: FontWeight.bold, letterSpacing: 1.5)),
           const SizedBox(height: 8),
           Row(children: [3, 4, 5].map((d) {
@@ -406,13 +421,13 @@ class _SeriesSetupScreenState extends State<SeriesSetupScreen>
                   duration: const Duration(milliseconds: 150),
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                   decoration: BoxDecoration(
-                    color: sel ? Colors.teal.shade700 : Theme.of(context).colorScheme.surface,
+                    color: sel ? cp.bye : cs.surface,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: sel ? Colors.tealAccent : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)),
+                    border: Border.all(color: sel ? cp.bye : cp.cardBorder),
                   ),
                   child: Text('$d days',
                       style: TextStyle(
-                          color: sel ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                          color: sel ? Colors.white : cs.onSurface.withValues(alpha: 0.7),
                           fontWeight: sel ? FontWeight.bold : FontWeight.normal)),
                 ),
               ),

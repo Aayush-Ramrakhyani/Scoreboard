@@ -4,11 +4,14 @@ import '../models.dart';
 import '../tournament_models.dart';
 import '../database/app_database.dart';
 import '../database/history_database.dart';
+import '../services/match_simulator.dart';
 import '../services/motm_service.dart';
 import '../services/live_session_service.dart';
 import '../services/template_service.dart';
 import '../services/tournament_history_service.dart';
+import '../theme/app_theme.dart';
 import '../widgets/pulsing_dot.dart';
+import '../widgets/tap_scale.dart';
 import 'playing_xi_screen.dart';
 import 'scorecard_screen.dart';
 import 'toss_screen.dart';
@@ -196,6 +199,89 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
 
   // ── match play ────────────────────────────────────────────────────────────
 
+  void _recordCompletedMatch(TournamentMatch match, MatchState ms) {
+    setState(() {
+      match.result = ms;
+      _tryAdvance();
+    });
+    if (_isOver) {
+      AppDatabase.clearTournament();
+      HistoryDatabase.addTournament(widget.tournament);
+      TemplateService.clearTournamentProgress();
+    } else {
+      AppDatabase.saveTournament(widget.tournament);
+      TemplateService.saveTournamentProgress(widget.tournament,
+          title: widget.customTitle, firestoreId: _firestoreId);
+    }
+    TournamentHistoryService.save(
+      _firestoreId,
+      widget.tournament,
+      title: widget.customTitle,
+      isComplete: _isOver,
+    );
+    final code = _liveCode;
+    if (code != null) {
+      LiveSessionService.pushTournamentState(code, widget.tournament,
+          title: widget.customTitle);
+    }
+  }
+
+  void _simulateMatch(TournamentMatch match) {
+    final t1 = _getTeam(match.team1Name);
+    final t2 = _getTeam(match.team2Name);
+    var matchFormat = _format;
+    var matchDays = _days;
+    if (widget.tournament case MultiFormatSeriesHolder h) {
+      final seg = h.state.segmentFor(match);
+      if (seg != null) {
+        matchFormat = seg.format;
+        matchDays = seg.days;
+      }
+    }
+    final overs = switch (matchFormat) {
+      MatchFormat.t10 => 10,
+      MatchFormat.t20 => 20,
+      MatchFormat.odi => 50,
+      MatchFormat.hundred => 20,
+      MatchFormat.test => matchDays * 90,
+    };
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Simulate Match?',
+            style: TextStyle(
+                color: context.cs.onSurface, fontWeight: FontWeight.bold)),
+        content: Text(
+          'Simulate ${match.team1Name} vs ${match.team2Name} (${match.phase})?',
+          style: TextStyle(color: context.cs.onSurface.withValues(alpha: 0.72)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text('Cancel',
+                style: TextStyle(
+                    color: context.cs.onSurface.withValues(alpha: 0.55))),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              final sim = MatchSimulator.simulate(
+                t1,
+                t2,
+                format: matchFormat,
+                overs: overs,
+                days: matchDays,
+              );
+              _recordCompletedMatch(match, sim);
+            },
+            child: const Text('Simulate'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _playMatch(TournamentMatch match) {
     final t1 = _getTeam(match.team1Name);
     final t2 = _getTeam(match.team2Name);
@@ -211,32 +297,7 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
       }
     }
 
-    void onComplete(MatchState ms) {
-      setState(() {
-        match.result = ms;
-        _tryAdvance();
-      });
-      if (_isOver) {
-        AppDatabase.clearTournament();
-        HistoryDatabase.addTournament(widget.tournament);
-        TemplateService.clearTournamentProgress();
-      } else {
-        AppDatabase.saveTournament(widget.tournament);
-        TemplateService.saveTournamentProgress(widget.tournament,
-            title: widget.customTitle, firestoreId: _firestoreId);
-      }
-      TournamentHistoryService.save(
-        _firestoreId,
-        widget.tournament,
-        title: widget.customTitle,
-        isComplete: _isOver,
-      );
-      final code = _liveCode;
-      if (code != null) {
-        LiveSessionService.pushTournamentState(code, widget.tournament,
-            title: widget.customTitle);
-      }
-    }
+    void onComplete(MatchState ms) => _recordCompletedMatch(match, ms);
 
     // Full squad (18–21 players): show Playing XI selection before the toss
     if (t1.players.length > 11) {
@@ -343,9 +404,9 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
         ],
         bottom: TabBar(
           controller: _tab,
-          labelColor: Theme.of(context).colorScheme.primary,
-          unselectedLabelColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
-          indicatorColor: Theme.of(context).colorScheme.primary,
+          labelColor: context.cs.onSurface,
+          unselectedLabelColor: context.cs.onSurface.withValues(alpha: 0.5),
+          indicatorColor: context.cp.accent,
           tabs: const [Tab(text: 'Schedule'), Tab(text: 'Standings'), Tab(text: 'Squads'), Tab(text: 'Stats')],
         ),
       ),
@@ -354,11 +415,11 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
-            color: Colors.amber.shade900.withValues(alpha:0.4),
+            color: context.cp.goldSoft,
             child: Text(_resultBanner,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                    color: Colors.amber,
+                style: TextStyle(
+                    color: context.cp.gold,
                     fontSize: 15,
                     fontWeight: FontWeight.bold)),
           ),
@@ -382,26 +443,110 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
     final sections = _buildSections();
     if (sections.isEmpty) {
       return Center(
-          child: Text('No matches yet', style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54))));
+          child: Text('No matches yet',
+              style: TextStyle(
+                  color: context.cs.onSurface.withValues(alpha: 0.54))));
     }
+    final nextMatch = _nextPlayableMatch(
+        sections.expand((s) => s.$2).toList());
     return ListView(
       padding: const EdgeInsets.all(12),
-      children: sections.expand((s) => [
-            _sectionHeader(s.$1),
-            ...s.$2.map(_matchCard),
-            const SizedBox(height: 8),
-          ]).toList(),
+      children: [
+        if (nextMatch != null) ...[
+          _nextMatchSpotlight(nextMatch),
+          const SizedBox(height: 12),
+        ],
+        ...sections.expand((s) => [
+              _sectionHeader(s.$1),
+              ...s.$2.map(_matchCard),
+              const SizedBox(height: 8),
+            ]),
+      ],
     );
   }
 
   Widget _buildMultiFormatSchedule(MultiFormatSeriesState state) {
+    final nextMatch = _nextPlayableMatch(
+        state.segments.expand((s) => s.matches).toList());
     return ListView(
       padding: const EdgeInsets.all(12),
-      children: state.segments.expand((seg) => [
-            _segmentSectionHeader(seg),
-            ...seg.matches.map(_matchCard),
-            const SizedBox(height: 12),
-          ]).toList(),
+      children: [
+        if (nextMatch != null) ...[
+          _nextMatchSpotlight(nextMatch),
+          const SizedBox(height: 12),
+        ],
+        ...state.segments.expand((seg) => [
+              _segmentSectionHeader(seg),
+              ...seg.matches.map(_matchCard),
+              const SizedBox(height: 12),
+            ]),
+      ],
+    );
+  }
+
+  TournamentMatch? _nextPlayableMatch(List<TournamentMatch> all) {
+    for (final m in all) {
+      if (_isPlayable(m)) return m;
+    }
+    return null;
+  }
+
+  Widget _nextMatchSpotlight(TournamentMatch match) {
+    final cs = context.cs;
+    final cp = context.cp;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: cp.accentSoft,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: cp.accent.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(Icons.play_arrow_rounded, color: cp.accent, size: 16),
+            const SizedBox(width: 4),
+            Text(
+              'NEXT UP · ${match.phase.toUpperCase()}',
+              style: TextStyle(
+                color: cp.accent,
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1.3,
+              ),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Text(
+            '${match.team1Name} vs ${match.team2Name}',
+            style: TextStyle(
+              color: cs.onSurface,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(
+              child: TapScale(
+                onTap: () => _playMatch(match),
+                child: ElevatedButton.icon(
+                  onPressed: () => _playMatch(match),
+                  icon: const Icon(Icons.sports_cricket, size: 16),
+                  label: const Text('Play Match'),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: () => _simulateMatch(match),
+              icon: const Icon(Icons.fast_forward_rounded, size: 16),
+              label: const Text('Sim'),
+            ),
+          ]),
+        ],
+      ),
     );
   }
 
@@ -432,8 +577,8 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
             child: Text(
               winner.isEmpty ? 'TIED' : '$winner WON',
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
+              style: const TextStyle(
+                  color: Colors.white,
                   fontSize: 10,
                   fontWeight: FontWeight.bold),
             ),
@@ -539,7 +684,7 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
         padding: const EdgeInsets.only(top: 8, bottom: 6),
         child: Text(title,
             style: TextStyle(
-                color: Theme.of(context).colorScheme.primary,
+                color: context.cp.accent,
                 fontSize: 11,
                 fontWeight: FontWeight.bold,
                 letterSpacing: 1.5)),
@@ -616,19 +761,31 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
           ]),
         ),
         const SizedBox(width: 10),
-        if (playable)
-          ElevatedButton(
-            onPressed: () => _playMatch(match),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Theme.of(context).colorScheme.onSurface,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              textStyle: const TextStyle(fontWeight: FontWeight.bold),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
+        if (playable) ...[
+          IconButton(
+            tooltip: 'Simulate match',
+            icon: Icon(Icons.fast_forward_rounded,
+                color: context.cs.onSurface.withValues(alpha: 0.6), size: 20),
+            onPressed: () => _simulateMatch(match),
+            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            padding: EdgeInsets.zero,
+          ),
+          const SizedBox(width: 4),
+          TapScale(
+            onTap: () => _playMatch(match),
+            child: ElevatedButton(
+              onPressed: () => _playMatch(match),
+              style: ElevatedButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                textStyle: const TextStyle(fontWeight: FontWeight.bold),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8)),
+              ),
+              child: const Text('Play'),
             ),
-            child: const Text('Play'),
-          )
+          ),
+        ]
         else if (locked)
           Icon(Icons.lock_outline, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24), size: 20)
         else
@@ -642,13 +799,13 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.outlineVariant,
+                color: context.cp.accentSoft,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.analytics_outlined, color: Theme.of(context).colorScheme.primary, size: 14),
-                SizedBox(width: 4),
-                Text('Score', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 11, fontWeight: FontWeight.bold)),
+                Icon(Icons.analytics_outlined, color: context.cp.accent, size: 14),
+                const SizedBox(width: 4),
+                Text('Score', style: TextStyle(color: context.cp.accent, fontSize: 11, fontWeight: FontWeight.bold)),
               ]),
             ),
           ),
@@ -763,7 +920,21 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
         sections.add((g.name.toUpperCase(), g.computedStandings(s.ballsPerInnings)));
       }
     }
-    return _buildPointsTablePage(sections);
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        if (s.sf1 != null || s.finalMatch != null) ...[
+          _sectionHeader('KNOCKOUT BRACKET'),
+          _knockoutBracketCard(s.sf1, s.sf2, s.finalMatch),
+          const SizedBox(height: 16),
+        ],
+        ...sections.expand((sec) => [
+              _sectionHeader(sec.$1),
+              _pointsTable(sec.$2),
+              const SizedBox(height: 16),
+            ]),
+      ],
+    );
   }
 
   Widget _buildPointsTablePage(
@@ -779,52 +950,119 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
   }
 
   Widget _pointsTable(List<TeamStanding> standings) {
+    final cs = context.cs;
+    final cp = context.cp;
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cp.cardBorder),
       ),
-      child: Table(
-        columnWidths: const {
-          0: FlexColumnWidth(2.5),
-          1: FlexColumnWidth(0.7),
-          2: FlexColumnWidth(0.7),
-          3: FlexColumnWidth(0.7),
-          4: FlexColumnWidth(0.7),
-          5: FlexColumnWidth(1.4),
-          6: FlexColumnWidth(0.7),
-        },
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Table(
+          columnWidths: const {
+            0: FlexColumnWidth(2.5),
+            1: FlexColumnWidth(0.7),
+            2: FlexColumnWidth(0.7),
+            3: FlexColumnWidth(0.7),
+            4: FlexColumnWidth(0.7),
+            5: FlexColumnWidth(1.4),
+            6: FlexColumnWidth(0.7),
+          },
+          children: [
+            TableRow(
+              decoration: BoxDecoration(color: cp.tableHeader),
+              children: ['Team', 'P', 'W', 'L', 'T', 'NRR', 'Pts']
+                  .map((h) => _th(h))
+                  .toList(),
+            ),
+            ...standings.asMap().entries.map((e) {
+              final s = e.value;
+              final isFirst = e.key == 0;
+              return TableRow(
+                decoration: BoxDecoration(
+                    color: isFirst
+                        ? cp.accentSoft
+                        : e.key.isOdd
+                            ? cp.tableRowAlt
+                            : Colors.transparent),
+                children: [
+                  _td(s.teamName, bold: true),
+                  _td('${s.played}'),
+                  _td('${s.won}'),
+                  _td('${s.lost}'),
+                  _td('${s.tied}'),
+                  _td(s.nrrDisplay,
+                      color: s.nrr >= 0 ? cp.positive : cp.negative),
+                  _td('${s.points}', bold: true),
+                ],
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _knockoutBracketCard(
+      TournamentMatch? sf1, TournamentMatch? sf2, TournamentMatch? fin) {
+    final cs = context.cs;
+    final cp = context.cp;
+    Widget slot(String label, TournamentMatch? m) {
+      if (m == null) return const SizedBox.shrink();
+      return Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+              color: m.isPlayed ? cp.accent.withValues(alpha: 0.4) : cp.cardBorder),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label.toUpperCase(),
+              style: TextStyle(
+                  color: cp.gold,
+                  fontSize: 9,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1)),
+          const SizedBox(height: 4),
+          Text('${m.team1Name} vs ${m.team2Name}',
+              style: TextStyle(
+                  color: cs.onSurface,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold)),
+          if (m.isPlayed) ...[
+            const SizedBox(height: 2),
+            Text(m.result!.matchResult,
+                style: TextStyle(color: cp.accent, fontSize: 11)),
+          ],
+        ]),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cp.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TableRow(
-            decoration:
-                BoxDecoration(color: Theme.of(context).colorScheme.surface),
-            children: ['Team', 'P', 'W', 'L', 'T', 'NRR', 'Pts']
-                .map((h) => _th(h))
-                .toList(),
-          ),
-          ...standings.asMap().entries.map((e) {
-            final s = e.value;
-            final isFirst = e.key == 0;
-            return TableRow(
-              decoration: BoxDecoration(
-                  color: isFirst
-                      ? Theme.of(context).colorScheme.primary.withValues(alpha:0.06)
-                      : e.key.isOdd
-                          ? Colors.white.withValues(alpha:0.02)
-                          : Colors.transparent),
-              children: [
-                _td(s.teamName, bold: true),
-                _td('${s.played}'),
-                _td('${s.won}'),
-                _td('${s.lost}'),
-                _td('${s.tied}'),
-                _td(s.nrrDisplay,
-                    color: s.nrr >= 0 ? Theme.of(context).colorScheme.primary : Colors.redAccent),
-                _td('${s.points}', bold: true),
-              ],
-            );
-          }),
+          if (sf1 != null || sf2 != null)
+            Row(children: [
+              if (sf1 != null) Expanded(child: slot('Semi-Final 1', sf1)),
+              if (sf1 != null && sf2 != null) const SizedBox(width: 8),
+              if (sf2 != null) Expanded(child: slot('Semi-Final 2', sf2)),
+            ]),
+          if ((sf1 != null || sf2 != null) && fin != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Icon(Icons.keyboard_arrow_down, color: cp.gold, size: 20),
+            ),
+          if (fin != null) slot('Final', fin),
         ],
       ),
     );
@@ -913,6 +1151,11 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
           _pointsTable(group.computedStandings(s.ballsPerInnings)),
           const SizedBox(height: 14),
         ],
+        if (s.sf1 != null || s.finalMatch != null) ...[
+          _sectionHeader('KNOCKOUT BRACKET'),
+          _knockoutBracketCard(s.sf1, s.sf2, s.finalMatch),
+          const SizedBox(height: 14),
+        ],
         if (knockouts.isNotEmpty) ...[
           _sectionHeader('KNOCKOUTS'),
           const SizedBox(height: 6),
@@ -997,11 +1240,14 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
     final map = <String, _PA>{};
     for (final match in _allPlayedMatches) {
       final ms = match.result!;
-      void process(List<Player> players, String teamName) {
+      final setSize = ms.setup.setSize;
+      final seenMatches = <String>{};
+
+      void processBatting(List<Player> players, String teamName) {
         for (final p in players) {
           final key = '$teamName\x00${p.name}';
           final agg = map.putIfAbsent(key, () => _PA(p.name, teamName));
-          agg.matches++;
+          if (seenMatches.add(key)) agg.matches++;
           if (p.hasPlayedInnings) {
             agg.innings++;
             agg.totalRuns += p.runsScored;
@@ -1016,10 +1262,19 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
             if (p.runsScored > agg.highScore) agg.highScore = p.runsScored;
             if (p.isOut) agg.dismissals++;
           }
+        }
+      }
+
+      void processBowling(List<Player> players, String teamName) {
+        for (final p in players) {
+          final key = '$teamName\x00${p.name}';
+          final agg = map.putIfAbsent(key, () => _PA(p.name, teamName));
+          if (seenMatches.add(key)) agg.matches++;
           if (p.ballsBowled > 0) {
             agg.wickets += p.wicketsTaken;
             agg.runsConceded += p.runsConceded;
             agg.ballsBowled += p.ballsBowled;
+            agg.weightedOvers += p.ballsBowled / setSize;
             if (p.wicketsTaken >= 5) agg.fiveWickets++;
             if (p.wicketsTaken > agg.bestWkts ||
                 (p.wicketsTaken == agg.bestWkts &&
@@ -1031,20 +1286,45 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
           }
         }
       }
-      process(ms.team1Players, ms.setup.team1Name);
-      process(ms.team2Players, ms.setup.team2Name);
+
+      if (ms.setup.isTest) {
+        processBatting(ms.innings1.battingTeamPlayers, ms.battingTeamIn(1));
+        processBowling(ms.innings1.bowlingTeamPlayers, ms.bowlingTeamIn(1));
+        if (ms.currentInnings >= 2) {
+          processBatting(ms.innings2.battingTeamPlayers, ms.battingTeamIn(2));
+          processBowling(ms.innings2.bowlingTeamPlayers, ms.bowlingTeamIn(2));
+        }
+        if (ms.innings3 != null) {
+          processBatting(ms.innings3!.battingTeamPlayers, ms.battingTeamIn(3));
+          processBowling(ms.innings3!.bowlingTeamPlayers, ms.bowlingTeamIn(3));
+        }
+        if (ms.innings4 != null) {
+          processBatting(ms.innings4!.battingTeamPlayers, ms.battingTeamIn(4));
+          processBowling(ms.innings4!.bowlingTeamPlayers, ms.bowlingTeamIn(4));
+        }
+      } else {
+        processBatting(ms.team1Players, ms.setup.team1Name);
+        processBowling(ms.team1Players, ms.setup.team1Name);
+        processBatting(ms.team2Players, ms.setup.team2Name);
+        processBowling(ms.team2Players, ms.setup.team2Name);
+      }
     }
     return map;
   }
 
   Widget _buildStats() {
     final allStats = _computeStats().values.toList();
+    final cs = context.cs;
+    final cp = context.cp;
 
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       // ── left sidebar ──────────────────────────────────────────────────
       Container(
-        width: 110,
-        color: const Color(0xFF081A11),
+        width: 112,
+        decoration: BoxDecoration(
+          color: cs.surface,
+          border: Border(right: BorderSide(color: cp.cardBorder)),
+        ),
         child: ListView(children: [
           _statGroupHeader('Batting'),
           for (final cat in _kStatCats.where((c) => c.$3))
@@ -1061,11 +1341,11 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
         child: allStats.isEmpty
             ? Center(
                 child: Padding(
-                  padding: EdgeInsets.all(32),
+                  padding: const EdgeInsets.all(32),
                   child: Text(
                     'Play some matches to\nsee stats here',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54), fontSize: 13),
+                    style: TextStyle(color: cs.onSurface.withValues(alpha: 0.54), fontSize: 13),
                   ),
                 ),
               )
@@ -1079,7 +1359,7 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
         child: Text(
           label.toUpperCase(),
           style: TextStyle(
-              color: Theme.of(context).colorScheme.primary,
+              color: context.cp.accent,
               fontSize: 9,
               fontWeight: FontWeight.bold,
               letterSpacing: 1.3),
@@ -1088,25 +1368,23 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
 
   Widget _statCategoryTile(int idx, String label) {
     final sel = _statsCategory == idx;
+    final cs = context.cs;
+    final cp = context.cp;
     return GestureDetector(
       onTap: () => setState(() => _statsCategory = idx),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: sel
-              ? const Color(0xFF1B5E20).withValues(alpha: 0.55)
-              : Colors.transparent,
+          color: sel ? cp.accentSoft : Colors.transparent,
           border: sel
-              ? Border(
-                  left: BorderSide(color: Theme.of(context).colorScheme.primary, width: 3))
-              : const Border(
-                  left: BorderSide(color: Colors.transparent, width: 3)),
+              ? Border(left: BorderSide(color: cp.accent, width: 3))
+              : const Border(left: BorderSide(color: Colors.transparent, width: 3)),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: sel ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
+            color: sel ? cs.onSurface : cs.onSurface.withValues(alpha: 0.5),
             fontSize: 11,
             fontWeight: sel ? FontWeight.bold : FontWeight.normal,
             height: 1.3,
@@ -1252,7 +1530,7 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
     if (sorted.isEmpty) {
       return Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24),
           child: Text('No data yet for this category',
               style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54), fontSize: 13)),
         ),
@@ -1262,12 +1540,15 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
     // Cap at top 10
     if (sorted.length > 10) sorted.length = 10;
 
+    final cs = context.cs;
+    final cp = context.cp;
+
     Widget hCell(String t, double w, bool prime) => SizedBox(
           width: w,
           child: Text(t,
               textAlign: TextAlign.right,
               style: TextStyle(
-                  color: prime ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
+                  color: prime ? cp.accent : cs.onSurface.withValues(alpha: 0.45),
                   fontSize: 10,
                   fontWeight: FontWeight.bold)),
         );
@@ -1277,56 +1558,55 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
           child: Text(t,
               textAlign: TextAlign.right,
               style: TextStyle(
-                  color: prime ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                  color: prime ? cp.accent : cs.onSurface.withValues(alpha: 0.78),
                   fontSize: 12,
-                  fontWeight: prime ? FontWeight.bold : FontWeight.normal)),
+                  fontWeight: prime ? FontWeight.bold : FontWeight.normal,
+                  fontFeatures: kTabularNumbers)),
         );
 
     return Column(children: [
       // Header
       Container(
-        color: const Color(0xFF0A2218),
+        color: cp.tableHeader,
         padding: const EdgeInsets.fromLTRB(8, 8, 10, 8),
         child: Row(children: [
           SizedBox(
               width: 20,
               child: Text('#',
                   style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
+                      color: cs.onSurface.withValues(alpha: 0.45),
                       fontSize: 10,
                       fontWeight: FontWeight.bold))),
           const SizedBox(width: 6),
           Expanded(
               child: Text('PLAYER',
                   style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
+                      color: cs.onSurface.withValues(alpha: 0.45),
                       fontSize: 10,
                       fontWeight: FontWeight.bold))),
           for (int ci = 0; ci < headers.length; ci++)
             hCell(headers[ci], colW[ci], ci == primIdx),
         ]),
       ),
-      Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
+      Divider(height: 1, color: cs.outlineVariant),
       // Rows
       Expanded(
         child: ListView.separated(
           itemCount: sorted.length,
           separatorBuilder: (_, __) =>
-              Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
+              Divider(height: 1, color: cs.outlineVariant),
           itemBuilder: (_, i) {
             final p = sorted[i];
             final v = vals(p);
             return Container(
-              color: i.isEven
-                  ? const Color(0xFF0D2218)
-                  : const Color(0xFF0A1E15),
+              color: i.isEven ? Colors.transparent : cp.tableRowAlt,
               padding: const EdgeInsets.fromLTRB(8, 8, 10, 8),
               child: Row(children: [
                 SizedBox(
                   width: 20,
                   child: Text('${i + 1}',
                       style: TextStyle(
-                          color: i < 3 ? Colors.amber : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
+                          color: i < 3 ? cp.gold : cs.onSurface.withValues(alpha: 0.45),
                           fontSize: 11,
                           fontWeight:
                               i < 3 ? FontWeight.bold : FontWeight.normal)),
@@ -1385,11 +1665,14 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
     return Column(children: [
       // ── Team selector ──────────────────────────────────────────────────
       Container(
-        color: const Color(0xFF0A2218),
-        height: 46,
+        decoration: BoxDecoration(
+          color: context.cs.surface,
+          border: Border(bottom: BorderSide(color: context.cp.cardBorder)),
+        ),
+        height: 48,
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           itemCount: teams.length,
           itemBuilder: (_, i) {
             final sel = i == idx;
@@ -1401,15 +1684,15 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 decoration: BoxDecoration(
-                  color: sel ? Theme.of(context).colorScheme.primary : Colors.transparent,
+                  color: sel ? context.cp.accent : Colors.transparent,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                      color: sel ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.3)),
+                      color: sel ? context.cp.accent : context.cp.cardBorder),
                 ),
                 child: Text(
                   teams[i].name,
                   style: TextStyle(
-                    color: sel ? Theme.of(context).colorScheme.surface : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                    color: sel ? Colors.white : context.cs.onSurface.withValues(alpha: 0.72),
                     fontWeight:
                         sel ? FontWeight.bold : FontWeight.normal,
                     fontSize: 13,
@@ -1498,8 +1781,8 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
             color: isC
-                ? Colors.amber.withValues(alpha: 0.35)
-                : Colors.white.withValues(alpha: 0.07)),
+                ? context.cp.gold.withValues(alpha: 0.45)
+                : context.cp.cardBorder),
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
         // Avatar circle
@@ -1508,23 +1791,23 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
           height: 38,
           decoration: BoxDecoration(
             color: isC
-                ? Colors.amber.withValues(alpha: 0.18)
+                ? context.cp.goldSoft
                 : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.06),
             shape: BoxShape.circle,
             border: Border.all(
                 color: isC
-                    ? Colors.amber.withValues(alpha: 0.5)
-                    : Colors.white.withValues(alpha: 0.1)),
+                    ? context.cp.gold.withValues(alpha: 0.5)
+                    : context.cp.cardBorder),
           ),
           child: Center(
             child: isC
-                ? const Icon(Icons.star_rounded,
-                    color: Colors.amber, size: 18)
+                ? Icon(Icons.star_rounded,
+                    color: context.cp.gold, size: 18)
                 : isWK
-                    ? const Icon(Icons.sports_cricket,
-                        color: Colors.lightBlueAccent, size: 17)
+                    ? Icon(Icons.sports_cricket,
+                        color: context.cp.four, size: 17)
                     : Icon(Icons.person,
-                        color: Colors.white.withValues(alpha: 0.35), size: 19),
+                        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.35), size: 19),
           ),
         ),
         const SizedBox(width: 9),
@@ -1540,7 +1823,7 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
                       isC ? '${p.name} (C)' : p.name,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: isC ? Colors.amber : Theme.of(context).colorScheme.onSurface,
+                        color: isC ? context.cp.gold : Theme.of(context).colorScheme.onSurface,
                         fontWeight: FontWeight.bold,
                         fontSize: 12,
                       ),
@@ -1555,9 +1838,9 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
                         color: const Color(0xFF1565C0),
                         borderRadius: BorderRadius.circular(3),
                       ),
-                      child: Text('WK',
+                      child: const Text('WK',
                           style: TextStyle(
-                              color: Theme.of(context).colorScheme.onSurface,
+                              color: Colors.white,
                               fontSize: 8,
                               fontWeight: FontWeight.bold)),
                     ),
@@ -1667,6 +1950,7 @@ class _PA {
   int wickets = 0;
   int runsConceded = 0;
   int ballsBowled = 0;
+  double weightedOvers = 0;
   int fiveWickets = 0;
   int bestWkts = 0;
   int bestRuns = 9999;
@@ -1675,5 +1959,5 @@ class _PA {
 
   double get batSR => totalBalls == 0 ? 0 : totalRuns / totalBalls * 100;
   double get bowlAvg => wickets == 0 ? 0 : runsConceded / wickets;
-  double get economy => ballsBowled == 0 ? 0 : runsConceded / ballsBowled * 6;
+  double get economy => weightedOvers == 0 ? 0 : runsConceded / weightedOvers;
 }

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../cup_data.dart';
 import '../models.dart';
 import '../tournament_models.dart';
+import '../theme/app_theme.dart';
+import '../widgets/tap_scale.dart';
 import 'tournament_home_screen.dart';
 
 /// Shows all squads assigned to groups before an international cup starts.
@@ -79,11 +81,6 @@ class _SquadReviewScreenState extends State<SquadReviewScreen> {
             padding: const EdgeInsets.only(right: 12, top: 8, bottom: 8),
             child: ElevatedButton(
               onPressed: _startTournament,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                foregroundColor: Theme.of(context).colorScheme.onSurface,
-                textStyle: const TextStyle(fontWeight: FontWeight.bold),
-              ),
               child: const Text('Start Tournament'),
             ),
           ),
@@ -103,7 +100,7 @@ class _SquadReviewScreenState extends State<SquadReviewScreen> {
               child: Text(
                 'GROUP ${String.fromCharCode(65 + gi)}',
                 style: TextStyle(
-                  color: Theme.of(context).colorScheme.primary,
+                  color: context.cp.accent,
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.5,
@@ -142,7 +139,7 @@ class _TeamTile extends StatelessWidget {
     final bowlers = squad.where((p) => p.role == PlayerRole.bowler).length;
     final allRounders = squad.where((p) => p.role == PlayerRole.allRounder).length;
 
-    return GestureDetector(
+    return TapScale(
       onTap: onTap,
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
@@ -150,7 +147,7 @@ class _TeamTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+          border: Border.all(color: context.cp.cardBorder),
         ),
         child: Row(children: [
           Expanded(
@@ -173,14 +170,14 @@ class _TeamTile extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.5),
+              color: context.cp.accentSoft,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Theme.of(context).colorScheme.outline),
+              border: Border.all(color: context.cp.accent.withValues(alpha: 0.4)),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.edit_outlined, color: Theme.of(context).colorScheme.primary, size: 13),
-              SizedBox(width: 4),
-              Text('Edit', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 11)),
+              Icon(Icons.edit_outlined, color: context.cp.accent, size: 13),
+              const SizedBox(width: 4),
+              Text('Edit', style: TextStyle(color: context.cp.accent, fontSize: 11, fontWeight: FontWeight.bold)),
             ]),
           ),
         ]),
@@ -248,10 +245,6 @@ class _TeamSquadEditorState extends State<_TeamSquadEditor> {
             padding: const EdgeInsets.only(right: 12, top: 8, bottom: 8),
             child: ElevatedButton(
               onPressed: () => Navigator.pop(context, _selected),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                foregroundColor: Theme.of(context).colorScheme.onSurface,
-              ),
               child: const Text('Done'),
             ),
           ),
@@ -264,10 +257,10 @@ class _TeamSquadEditorState extends State<_TeamSquadEditor> {
               ? Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  color: Colors.amber.shade900.withValues(alpha: 0.45),
+                  color: context.cp.goldSoft,
                   child: Text(
                     'Now tap a bench player to replace  ${_pendingSwap!.name}',
-                    style: const TextStyle(color: Colors.amber, fontSize: 13),
+                    style: TextStyle(color: context.cp.gold, fontSize: 13, fontWeight: FontWeight.w600),
                     textAlign: TextAlign.center,
                   ),
                 )
@@ -290,7 +283,7 @@ class _TeamSquadEditorState extends State<_TeamSquadEditor> {
               const SizedBox(height: 8),
               if (bench.isEmpty)
                 Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Text('No bench players available',
                       style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38), fontSize: 13)),
                 )
@@ -310,7 +303,7 @@ class _TeamSquadEditorState extends State<_TeamSquadEditor> {
 
   Widget _sectionLabel(String text) => Text(text,
       style: TextStyle(
-          color: Theme.of(context).colorScheme.primary,
+          color: context.cp.accent,
           fontSize: 11,
           fontWeight: FontWeight.bold,
           letterSpacing: 1.4));
@@ -318,23 +311,26 @@ class _TeamSquadEditorState extends State<_TeamSquadEditor> {
   Widget _playerTile(PlayerInfo p,
       {required bool inSquad, required bool isPending, required VoidCallback onTap}) {
     final isLocked = p.isCaptain && inSquad;
+    final cs = context.cs;
+    final cp = context.cp;
     final borderColor = isPending
-        ? Colors.amber
+        ? cp.gold
         : inSquad
-            ? Theme.of(context).colorScheme.surface
-            : Theme.of(context).colorScheme.outlineVariant;
+            ? cp.accent.withValues(alpha: 0.35)
+            : cp.cardBorder;
 
     return GestureDetector(
       onTap: isLocked ? null : onTap,
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
         margin: const EdgeInsets.only(bottom: 6),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: isPending
-              ? Colors.amber.withValues(alpha: 0.10)
+              ? cp.goldSoft
               : inSquad
-                  ? Colors.green.withValues(alpha: 0.06)
-                  : Theme.of(context).colorScheme.surface,
+                  ? cp.accentSoft
+                  : cs.surface,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: borderColor, width: isPending ? 1.5 : 1),
         ),
@@ -344,7 +340,7 @@ class _TeamSquadEditorState extends State<_TeamSquadEditor> {
               Expanded(
                 child: Text(p.name,
                     style: TextStyle(
-                        color: inSquad ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
+                        color: inSquad ? cs.onSurface : cs.onSurface.withValues(alpha: 0.58),
                         fontWeight: FontWeight.w500,
                         fontSize: 13)),
               ),
@@ -383,8 +379,8 @@ class _TeamSquadEditorState extends State<_TeamSquadEditor> {
           borderRadius: BorderRadius.circular(4),
         ),
         child: Text(text,
-            style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface, fontSize: 9, fontWeight: FontWeight.bold)),
+            style: const TextStyle(
+                color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
       );
 
   String _roleShort(PlayerInfo p) {

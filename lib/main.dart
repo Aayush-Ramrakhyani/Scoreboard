@@ -1,9 +1,12 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
 import 'screens/splash_screen.dart';
+import 'theme/app_theme.dart';
 
 /// false = black/dark  ·  true = white/light
 final ValueNotifier<bool> themeNotifier = ValueNotifier(false);
@@ -39,9 +42,10 @@ class CricketApp extends StatefulWidget {
 class _CricketAppState extends State<CricketApp>
     with SingleTickerProviderStateMixin {
   // ── Circular reveal state ──────────────────────────────────────────────────
+  final _boundaryKey = GlobalKey();
   bool _showReveal = false;
   Offset _revealCenter = Offset.zero;
-  bool _revealToLight = false;
+  ui.Image? _oldSnapshot;
   late final AnimationController _revealCtrl;
   late final Animation<double> _revealAnim;
 
@@ -50,7 +54,8 @@ class _CricketAppState extends State<CricketApp>
     brightness: Brightness.dark,
     useMaterial3: true,
     fontFamily: 'Roboto',
-    scaffoldBackgroundColor: Colors.black,
+    extensions: const [CricketPalette.dark],
+    scaffoldBackgroundColor: const Color(0xFF0A0B0E),
     colorScheme: const ColorScheme.dark(
       primary: Colors.white,
       onPrimary: Colors.black,
@@ -172,21 +177,22 @@ class _CricketAppState extends State<CricketApp>
     brightness: Brightness.light,
     useMaterial3: true,
     fontFamily: 'Roboto',
-    scaffoldBackgroundColor: Colors.white,
+    extensions: const [CricketPalette.light],
+    scaffoldBackgroundColor: const Color(0xFFF4F6F9),
     colorScheme: const ColorScheme.light(
-      primary: Colors.black,
+      primary: Color(0xFF111318),
       onPrimary: Colors.white,
       secondary: Color(0xFF555555),
       onSecondary: Colors.white,
-      surface: Color(0xFFF0F0F0),
-      onSurface: Colors.black87,
-      surfaceContainerHighest: Color(0xFFE5E5E5),
-      outline: Color(0x3D000000),   // black 24%
-      outlineVariant: Color(0x1F000000), // black 12%
+      surface: Colors.white,
+      onSurface: Color(0xFF111827),
+      surfaceContainerHighest: Color(0xFFE9ECEF),
+      outline: Color(0x33000000),
+      outlineVariant: Color(0x18000000),
       error: Color(0xFFB00020),
       onError: Colors.white,
     ),
-    cardColor: const Color(0xFFF0F0F0),
+    cardColor: Colors.white,
     dividerColor: const Color(0x1F000000),
     iconTheme: const IconThemeData(color: Colors.black87),
     appBarTheme: const AppBarTheme(
@@ -233,7 +239,7 @@ class _CricketAppState extends State<CricketApp>
         borderRadius: BorderRadius.circular(10),
       ),
       filled: true,
-      fillColor: const Color(0xFFF0F0F0),
+      fillColor: Colors.white,
     ),
     tabBarTheme: const TabBarThemeData(
       labelColor: Colors.black,
@@ -251,7 +257,7 @@ class _CricketAppState extends State<CricketApp>
       textColor: Colors.black87,
     ),
     cardTheme: CardThemeData(
-      color: const Color(0xFFF0F0F0),
+      color: Colors.white,
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
@@ -305,35 +311,67 @@ class _CricketAppState extends State<CricketApp>
     super.initState();
     _revealCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2500),
+      duration: const Duration(milliseconds: 580),
     );
     _revealAnim = CurvedAnimation(
       parent: _revealCtrl,
-      curve: Curves.easeInOut,
+      curve: Curves.easeInOutCubic,
     );
   }
 
   @override
   void dispose() {
+    _oldSnapshot?.dispose();
     _revealCtrl.dispose();
     super.dispose();
   }
 
   /// Called by the global [toggleTheme] with the button's screen position.
-  void triggerReveal(Offset origin) {
-    if (_showReveal) return; // ignore while animating
+  Future<void> triggerReveal(Offset origin) async {
+    if (_showReveal) return;
     final toLight = !themeNotifier.value;
+
+    ui.Image? snapshot;
+    try {
+      final boundary = _boundaryKey.currentContext?.findRenderObject()
+          as RenderRepaintBoundary?;
+      if (boundary != null && boundary.attached) {
+        final dpr = View.of(context).devicePixelRatio;
+        snapshot = await boundary.toImage(pixelRatio: dpr);
+      }
+    } catch (_) {
+      snapshot = null;
+    }
+
+    if (!mounted) {
+      snapshot?.dispose();
+      return;
+    }
+
+    themeNotifier.value = toLight;
+    SharedPreferences.getInstance()
+        .then((p) => p.setBool('lightTheme', toLight));
+
+    if (snapshot == null) return;
+
     setState(() {
       _revealCenter = origin;
-      _revealToLight = toLight;
+      _oldSnapshot?.dispose();
+      _oldSnapshot = snapshot;
       _showReveal = true;
     });
-    _revealCtrl.forward(from: 0.0).then((_) {
-      themeNotifier.value = toLight;
-      SharedPreferences.getInstance()
-          .then((p) => p.setBool('lightTheme', toLight));
-      if (mounted) setState(() => _showReveal = false);
-    });
+
+    await _revealCtrl.forward(from: 0.0);
+    if (mounted) {
+      setState(() {
+        _showReveal = false;
+        _oldSnapshot?.dispose();
+        _oldSnapshot = null;
+      });
+    } else {
+      _oldSnapshot?.dispose();
+      _oldSnapshot = null;
+    }
   }
 
   static double _maxRadius(Size size, Offset center) {
@@ -353,22 +391,32 @@ class _CricketAppState extends State<CricketApp>
         home: const SplashScreen(),
         builder: (ctx, child) => Stack(
           children: [
-            child!,
-            if (_showReveal)
-              AnimatedBuilder(
-                animation: _revealAnim,
-                builder: (buildCtx, _) {
-                  final size = MediaQuery.of(buildCtx).size;
-                  return CustomPaint(
-                    size: size,
-                    painter: _RevealPainter(
-                      center: _revealCenter,
-                      radius: _revealAnim.value *
-                          _maxRadius(size, _revealCenter),
-                      color: _revealToLight ? Colors.white : Colors.black,
-                    ),
-                  );
-                },
+            RepaintBoundary(
+              key: _boundaryKey,
+              child: child!,
+            ),
+            if (_showReveal && _oldSnapshot != null)
+              IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: _revealAnim,
+                  builder: (buildCtx, _) {
+                    final size = MediaQuery.of(buildCtx).size;
+                    final radius =
+                        _revealAnim.value * _maxRadius(size, _revealCenter);
+                    return ClipPath(
+                      clipper: _InvertedCircleClipper(
+                        center: _revealCenter,
+                        radius: radius,
+                      ),
+                      child: SizedBox.expand(
+                        child: RawImage(
+                          image: _oldSnapshot,
+                          fit: BoxFit.fill,
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
           ],
         ),
@@ -377,27 +425,28 @@ class _CricketAppState extends State<CricketApp>
   }
 }
 
-// ── Circular reveal painter ───────────────────────────────────────────────────
+// ── Inverted circular clipper (cuts out expanding reveal window) ──────────────
 
-class _RevealPainter extends CustomPainter {
+class _InvertedCircleClipper extends CustomClipper<Path> {
   final Offset center;
   final double radius;
-  final Color color;
 
-  const _RevealPainter({
+  const _InvertedCircleClipper({
     required this.center,
     required this.radius,
-    required this.color,
   });
 
   @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawCircle(center, radius, Paint()..color = color);
+  Path getClip(Size size) {
+    return Path()
+      ..addRect(Offset.zero & size)
+      ..addOval(Rect.fromCircle(center: center, radius: radius))
+      ..fillType = PathFillType.evenOdd;
   }
 
   @override
-  bool shouldRepaint(_RevealPainter old) =>
-      old.radius != radius || old.color != color;
+  bool shouldReclip(_InvertedCircleClipper old) =>
+      old.radius != radius || old.center != center;
 }
 
 // ── Page transition ───────────────────────────────────────────────────────────

@@ -67,7 +67,7 @@ class MotmService {
         _ => _battingScore(p),
       };
 
-  static String _singleStatsLine(Player p) {
+  static String _singleStatsLine(Player p, int setSize) {
     final parts = <String>[];
     if (p.hasPlayedInnings || p.ballsFaced > 0) {
       var line = '${p.runsScored}${p.isOut ? '' : '*'} (${p.ballsFaced}b)';
@@ -79,7 +79,7 @@ class MotmService {
       parts.add(line);
     }
     if (p.ballsBowled > 0) {
-      final ov = '${p.ballsBowled ~/ 6}.${p.ballsBowled % 6}';
+      final ov = p.setsString(setSize);
       parts.add('${p.wicketsTaken}/${p.runsConceded} ($ov ov)');
     }
     return parts.join(' · ');
@@ -87,6 +87,15 @@ class MotmService {
 
   /// Man of the Match for a single completed [MatchState].
   static MotmResult? calculateMotm(MatchState ms) {
+    if (ms.setup.isTest) {
+      return calculateMott([
+        TournamentMatch(
+            team1Name: ms.setup.team1Name,
+            team2Name: ms.setup.team2Name,
+            phase: 'Test')
+          ..result = ms,
+      ]);
+    }
     final all = [
       ...ms.team1Players.map((p) => (p, ms.setup.team1Name)),
       ...ms.team2Players.map((p) => (p, ms.setup.team2Name)),
@@ -98,7 +107,7 @@ class MotmService {
     return MotmResult(
       playerName: p.name,
       teamName: team,
-      statsLine: _singleStatsLine(p),
+      statsLine: _singleStatsLine(p, ms.setup.setSize),
       role: p.role,
       isWicketKeeper: p.isWicketKeeper,
     );
@@ -121,7 +130,7 @@ class MotmService {
   static double _aggBowlingScore(_AggPlayer a) {
     double s = a.wickets * 20.0 + a.fiveWickets * 30 + a.maidens * 5;
     if (a.ballsBowled >= 12) {
-      final eco = a.runsConceded / a.ballsBowled * 6;
+      final eco = a.weightedOvers > 0 ? a.runsConceded / a.weightedOvers : 0.0;
       if (eco <= 5.0) { s += 20; }
       else if (eco <= 7.0) { s += 8; }
     }
@@ -144,7 +153,7 @@ class MotmService {
       parts.add(buf.toString());
     }
     if (a.ballsBowled > 0) {
-      final eco = a.runsConceded / a.ballsBowled * 6;
+      final eco = a.weightedOvers > 0 ? a.runsConceded / a.weightedOvers : 0.0;
       parts.add('${a.wickets} wkts · Eco ${eco.toStringAsFixed(1)}');
     }
     return parts.join(' · ');
@@ -156,34 +165,61 @@ class MotmService {
     for (final m in matches) {
       final ms = m.result;
       if (ms == null) continue;
-      void agg(List<Player> players, String team) {
+      final setSize = ms.setup.setSize;
+      void aggBatting(List<Player> players, String team) {
         for (final p in players) {
-          if (!p.hasPlayedInnings && p.ballsBowled == 0) continue;
+          if (!p.hasPlayedInnings && p.ballsFaced == 0) continue;
           final a = map.putIfAbsent(
             '$team\x00${p.name}',
             () => _AggPlayer(p.name, team, p.role, p.isWicketKeeper),
           );
-          if (p.hasPlayedInnings || p.ballsFaced > 0) {
-            a.totalRuns += p.runsScored;
-            a.totalBalls += p.ballsFaced;
-            a.fours += p.fours;
-            a.sixes += p.sixes;
-            if (p.runsScored >= 100) { a.hundreds++; }
-            else if (p.runsScored >= 50) { a.fifties++; }
-            if (!p.isOut) { a.notOuts++; }
-            if (p.runsScored > a.highScore) { a.highScore = p.runsScored; }
-          }
-          if (p.ballsBowled > 0) {
-            a.wickets += p.wicketsTaken;
-            a.runsConceded += p.runsConceded;
-            a.ballsBowled += p.ballsBowled;
-            a.maidens += p.maidens;
-            if (p.wicketsTaken >= 5) a.fiveWickets++;
-          }
+          a.totalRuns += p.runsScored;
+          a.totalBalls += p.ballsFaced;
+          a.fours += p.fours;
+          a.sixes += p.sixes;
+          if (p.runsScored >= 100) { a.hundreds++; }
+          else if (p.runsScored >= 50) { a.fifties++; }
+          if (!p.isOut) { a.notOuts++; }
+          if (p.runsScored > a.highScore) { a.highScore = p.runsScored; }
         }
       }
-      agg(ms.team1Players, ms.setup.team1Name);
-      agg(ms.team2Players, ms.setup.team2Name);
+      void aggBowling(List<Player> players, String team) {
+        for (final p in players) {
+          if (p.ballsBowled == 0) continue;
+          final a = map.putIfAbsent(
+            '$team\x00${p.name}',
+            () => _AggPlayer(p.name, team, p.role, p.isWicketKeeper),
+          );
+          a.wickets += p.wicketsTaken;
+          a.runsConceded += p.runsConceded;
+          a.ballsBowled += p.ballsBowled;
+          a.weightedOvers += p.ballsBowled / setSize;
+          a.maidens += p.maidens;
+          if (p.wicketsTaken >= 5) a.fiveWickets++;
+        }
+      }
+
+      if (ms.setup.isTest) {
+        aggBatting(ms.innings1.battingTeamPlayers, ms.battingTeamIn(1));
+        aggBowling(ms.innings1.bowlingTeamPlayers, ms.bowlingTeamIn(1));
+        if (ms.currentInnings >= 2) {
+          aggBatting(ms.innings2.battingTeamPlayers, ms.battingTeamIn(2));
+          aggBowling(ms.innings2.bowlingTeamPlayers, ms.bowlingTeamIn(2));
+        }
+        if (ms.innings3 != null) {
+          aggBatting(ms.innings3!.battingTeamPlayers, ms.battingTeamIn(3));
+          aggBowling(ms.innings3!.bowlingTeamPlayers, ms.bowlingTeamIn(3));
+        }
+        if (ms.innings4 != null) {
+          aggBatting(ms.innings4!.battingTeamPlayers, ms.battingTeamIn(4));
+          aggBowling(ms.innings4!.bowlingTeamPlayers, ms.bowlingTeamIn(4));
+        }
+      } else {
+        aggBatting(ms.team1Players, ms.setup.team1Name);
+        aggBowling(ms.team1Players, ms.setup.team1Name);
+        aggBatting(ms.team2Players, ms.setup.team2Name);
+        aggBowling(ms.team2Players, ms.setup.team2Name);
+      }
     }
 
     if (map.isEmpty) return null;
@@ -208,5 +244,6 @@ class _AggPlayer {
   int totalRuns = 0, totalBalls = 0, fours = 0, sixes = 0;
   int hundreds = 0, fifties = 0, notOuts = 0, highScore = 0;
   int wickets = 0, runsConceded = 0, ballsBowled = 0, maidens = 0, fiveWickets = 0;
+  double weightedOvers = 0;
   _AggPlayer(this.name, this.team, this.role, this.isWicketKeeper);
 }

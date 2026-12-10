@@ -1,14 +1,19 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../models.dart';
-import 'setup_screen.dart';
+import '../theme/app_theme.dart';
+import 'mode_select_screen.dart';
 
 /// Read-only scorecard view with tabs for each innings. Shows batting,
-/// bowling, and fall-of-wicket tables. [onBackToTournament] is provided
-/// when launched from a tournament context so the back button returns correctly.
+/// bowling, fall-of-wicket, partnerships, and an animated over-by-over chart.
 class ScorecardScreen extends StatefulWidget {
   final MatchState state;
   final VoidCallback? onBackToTournament;
-  const ScorecardScreen({super.key, required this.state, this.onBackToTournament});
+  const ScorecardScreen({
+    super.key,
+    required this.state,
+    this.onBackToTournament,
+  });
   @override
   State<ScorecardScreen> createState() => _ScorecardScreenState();
 }
@@ -39,23 +44,17 @@ class _ScorecardScreenState extends State<ScorecardScreen>
     super.dispose();
   }
 
-  String _battingTeam(int inningsNum) {
-    final ms = widget.state;
-    return inningsNum.isOdd
-        ? (ms.team1BatsFirst ? ms.setup.team1Name : ms.setup.team2Name)
-        : (ms.team1BatsFirst ? ms.setup.team2Name : ms.setup.team1Name);
-  }
-
   @override
   Widget build(BuildContext context) {
     final ms = widget.state;
+    final cs = context.cs;
+    final cp = context.cp;
     final innings = _inningsList;
-    final ordinals = ['1st', '2nd', '3rd', '4th'];
+    const ordinals = ['1st', '2nd', '3rd', '4th'];
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Scorecard',
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold)),
+        title: const Text('Scorecard'),
         actions: [
           if (ms.matchOver)
             TextButton.icon(
@@ -66,34 +65,36 @@ class _ScorecardScreenState extends State<ScorecardScreen>
                 } else {
                   Navigator.pushAndRemoveUntil(
                     context,
-                    MaterialPageRoute(builder: (_) => const SetupScreen()),
+                    MaterialPageRoute(builder: (_) => const ModeSelectScreen()),
                     (_) => false,
                   );
                 }
               },
               icon: Icon(
-                widget.onBackToTournament != null ? Icons.arrow_back : Icons.refresh,
-                color: Theme.of(context).colorScheme.primary,
+                widget.onBackToTournament != null
+                    ? Icons.arrow_back
+                    : Icons.home_outlined,
+                color: cp.accent,
               ),
               label: Text(
-                widget.onBackToTournament != null ? 'Back to Tournament' : 'New Match',
-                style: TextStyle(color: Theme.of(context).colorScheme.primary),
+                widget.onBackToTournament != null
+                    ? 'Back to Tournament'
+                    : 'Home',
+                style: TextStyle(color: cp.accent, fontWeight: FontWeight.bold),
               ),
             ),
         ],
         bottom: TabBar(
           controller: _tab,
-          labelColor: Theme.of(context).colorScheme.primary,
-          unselectedLabelColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
-          indicatorColor: Theme.of(context).colorScheme.primary,
+          labelColor: cs.onSurface,
+          unselectedLabelColor: cs.onSurface.withValues(alpha: 0.45),
+          indicatorColor: cp.accent,
           isScrollable: innings.length > 2,
           tabs: innings.map((e) {
             final n = e.$2;
             final label = ms.setup.isTest
-                ? '${ordinals[n - 1]} Inn'
-                : n == 1
-                    ? '${_battingTeam(1)} Inn'
-                    : '${_battingTeam(2)} Inn';
+                ? '${ms.battingTeamIn(n)} (${ordinals[n - 1]})'
+                : '${ms.battingTeamIn(n)} Inn';
             return Tab(text: label);
           }).toList(),
         ),
@@ -104,20 +105,27 @@ class _ScorecardScreenState extends State<ScorecardScreen>
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
-              color: Colors.amber.shade900.withOpacity(0.4),
-              child: Text(ms.matchResult,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      color: Colors.amber, fontSize: 16, fontWeight: FontWeight.bold)),
+              color: cp.goldSoft,
+              child: Text(
+                ms.matchResult,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: cp.gold,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           Expanded(
             child: TabBarView(
               controller: _tab,
-              children: innings.map((e) => _InningsCard(
-                innings: e.$1,
-                inningsNum: e.$2,
-                ms: ms,
-              )).toList(),
+              children: innings
+                  .map((e) => _InningsCard(
+                        innings: e.$1,
+                        inningsNum: e.$2,
+                        ms: ms,
+                      ))
+                  .toList(),
             ),
           ),
         ],
@@ -146,14 +154,8 @@ class _InningsCardState extends State<_InningsCard> {
   int get inningsNum => widget.inningsNum;
   MatchState get ms => widget.ms;
 
-  String get _battingTeam => inningsNum.isOdd
-      ? (ms.team1BatsFirst ? ms.setup.team1Name : ms.setup.team2Name)
-      : (ms.team1BatsFirst ? ms.setup.team2Name : ms.setup.team1Name);
-
-  String get _bowlingTeam => inningsNum.isOdd
-      ? (ms.team1BatsFirst ? ms.setup.team2Name : ms.setup.team1Name)
-      : (ms.team1BatsFirst ? ms.setup.team1Name : ms.setup.team2Name);
-
+  String get _battingTeam => ms.battingTeamIn(inningsNum);
+  String get _bowlingTeam => ms.bowlingTeamIn(inningsNum);
   int get _setSize => ms.setup.setSize;
   bool get _isHundred => ms.setup.isHundred;
 
@@ -168,7 +170,13 @@ class _InningsCardState extends State<_InningsCard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _summaryBar(),
-              const SizedBox(height: 12),
+              if (innings.overHistory.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                _sectionLabel(_isHundred ? 'RUNS PER SET' : 'RUNS PER OVER'),
+                const SizedBox(height: 6),
+                _OverRunsChart(overHistory: innings.overHistory),
+              ],
+              const SizedBox(height: 14),
               _sectionLabel('BATTING — $_battingTeam'),
               const SizedBox(height: 6),
               _battingTable(),
@@ -190,6 +198,7 @@ class _InningsCardState extends State<_InningsCard> {
                 const SizedBox(height: 6),
                 _partnershipTable(),
               ],
+              const SizedBox(height: 20),
             ],
           ),
         ),
@@ -198,61 +207,103 @@ class _InningsCardState extends State<_InningsCard> {
   }
 
   Widget _summaryBar() {
+    final cs = context.cs;
+    final cp = context.cp;
     final String oversLine;
     if (_isHundred) {
       oversLine = '${innings.balls} / 100 balls';
     } else if (ms.setup.isTest) {
-      oversLine = '${innings.oversDisplay} overs';
+      oversLine =
+          '${innings.oversDisplay} overs${innings.declared ? " (dec)" : ""}';
     } else {
-      oversLine = '${innings.oversDisplay} / ${ms.setup.overs} overs';
+      oversLine =
+          '${innings.oversDisplay} / ${ms.setup.effectiveOvers} overs';
     }
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Theme.of(context).colorScheme.surface, Theme.of(context).colorScheme.surface],
-          begin: Alignment.topLeft, end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Theme.of(context).colorScheme.outline),
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: cp.cardBorder),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(_battingTeam, style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7), fontSize: 13)),
-            Text('${innings.totalRuns}/${innings.wickets}',
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 36, fontWeight: FontWeight.bold)),
-            Text(oversLine, style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6), fontSize: 13)),
+            Text(
+              _battingTeam,
+              style: TextStyle(
+                color: cs.onSurface.withValues(alpha: 0.7),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              '${innings.totalRuns}/${innings.wickets}${innings.declared ? "d" : ""}',
+              style: TextStyle(
+                color: cs.onSurface,
+                fontSize: 36,
+                fontWeight: FontWeight.bold,
+                fontFeatures: kTabularNumbers,
+              ),
+            ),
+            Text(
+              oversLine,
+              style: TextStyle(
+                color: cs.onSurface.withValues(alpha: 0.6),
+                fontSize: 13,
+                fontFeatures: kTabularNumbers,
+              ),
+            ),
           ]),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text('Extras: ${innings.totalExtras}',
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7), fontSize: 13)),
-            Text('W:${innings.wides}  NB:${innings.noBalls}  B:${innings.byes}  LB:${innings.legByes}',
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38), fontSize: 11)),
+            Text(
+              'Extras: ${innings.totalExtras}',
+              style: TextStyle(
+                color: cs.onSurface.withValues(alpha: 0.75),
+                fontSize: 13,
+                fontFeatures: kTabularNumbers,
+              ),
+            ),
+            Text(
+              'W:${innings.wides}  NB:${innings.noBalls}  B:${innings.byes}  LB:${innings.legByes}',
+              style: TextStyle(
+                color: cs.onSurface.withValues(alpha: 0.45),
+                fontSize: 11,
+                fontFeatures: kTabularNumbers,
+              ),
+            ),
           ]),
         ],
       ),
     );
   }
 
-  Widget _sectionLabel(String text) => Text(text,
-      style: TextStyle(
-          color: Theme.of(context).colorScheme.primary, fontSize: 11,
-          fontWeight: FontWeight.bold, letterSpacing: 1.5));
+  Widget _sectionLabel(String text) => Text(
+        text,
+        style: TextStyle(
+          color: context.cp.accent,
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 1.5,
+        ),
+      );
 
   Widget _battingTable() {
     final played = innings.battingTeamPlayers
         .where((p) => p.battingPosition > 0)
         .toList()
-        ..sort((a, b) => a.battingPosition.compareTo(b.battingPosition));
+      ..sort((a, b) => a.battingPosition.compareTo(b.battingPosition));
     return _tableContainer(
       header: ['Batter', 'Dismissal', 'R', 'B', '4s', '6s', 'SR'],
       widths: const {
-        0: FlexColumnWidth(2.2), 1: FlexColumnWidth(2.5),
-        2: FlexColumnWidth(0.8), 3: FlexColumnWidth(0.8),
-        4: FlexColumnWidth(0.7), 5: FlexColumnWidth(0.7),
+        0: FlexColumnWidth(2.2),
+        1: FlexColumnWidth(2.5),
+        2: FlexColumnWidth(0.8),
+        3: FlexColumnWidth(0.8),
+        4: FlexColumnWidth(0.7),
+        5: FlexColumnWidth(0.7),
         6: FlexColumnWidth(1.2),
       },
       rows: played.map((p) {
@@ -261,9 +312,12 @@ class _InningsCardState extends State<_InningsCard> {
             : (p.runsScored / p.ballsFaced * 100).toStringAsFixed(1);
         final idx = innings.battingTeamPlayers.indexOf(p);
         final isStriker = idx == innings.strikerIndex && !innings.isComplete;
-        final isNonStriker = idx == innings.nonStrikerIndex && !innings.isComplete;
+        final isNonStriker =
+            idx == innings.nonStrikerIndex && !innings.isComplete;
         final String status;
         if (p.isOut) {
+          status = p.dismissalInfo;
+        } else if (p.dismissalInfo.isNotEmpty) {
           status = p.dismissalInfo;
         } else if (isStriker) {
           status = 'batting *';
@@ -288,20 +342,24 @@ class _InningsCardState extends State<_InningsCard> {
     final bowled = innings.bowlingTeamPlayers
         .where((p) => p.bowlingPosition > 0)
         .toList()
-        ..sort((a, b) => a.bowlingPosition.compareTo(b.bowlingPosition));
+      ..sort((a, b) => a.bowlingPosition.compareTo(b.bowlingPosition));
     final ovHeader = _isHundred ? 'Balls' : 'O';
     return _tableContainer(
       header: ['Bowler', ovHeader, 'M', 'R', 'W', 'Eco'],
       widths: const {
-        0: FlexColumnWidth(2.5), 1: FlexColumnWidth(1),
-        2: FlexColumnWidth(0.8), 3: FlexColumnWidth(0.8),
-        4: FlexColumnWidth(0.8), 5: FlexColumnWidth(1.2),
+        0: FlexColumnWidth(2.5),
+        1: FlexColumnWidth(1),
+        2: FlexColumnWidth(0.8),
+        3: FlexColumnWidth(0.8),
+        4: FlexColumnWidth(0.8),
+        5: FlexColumnWidth(1.2),
       },
       rows: bowled.map((p) {
         final eco = p.ballsBowled == 0
             ? '0.0'
-            : (p.runsConceded / p.ballsBowled * 6).toStringAsFixed(1);
-        final oDisplay = _isHundred ? '${p.ballsBowled}' : p.setsString(_setSize);
+            : (p.runsConceded / (p.ballsBowled / _setSize)).toStringAsFixed(1);
+        final oDisplay =
+            _isHundred ? '${p.ballsBowled}' : p.setsString(_setSize);
         return [
           _playerNameCell(p),
           _cell(oDisplay),
@@ -319,45 +377,65 @@ class _InningsCardState extends State<_InningsCard> {
     required Map<int, TableColumnWidth> widths,
     required List<List<Widget>> rows,
   }) {
+    final cs = context.cs;
+    final cp = context.cp;
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cp.cardBorder),
       ),
-      child: Table(
-        columnWidths: widths,
-        children: [
-          TableRow(
-            decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface.withOpacity(0.6)),
-            children: header
-                .map((h) => Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                      child: Text(h,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Table(
+          columnWidths: widths,
+          children: [
+            TableRow(
+              decoration: BoxDecoration(color: cp.tableHeader),
+              children: header
+                  .map((h) => Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 7),
+                        child: Text(
+                          h,
                           style: TextStyle(
-                              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54), fontSize: 11, fontWeight: FontWeight.bold)),
-                    ))
-                .toList(),
-          ),
-          ...rows.asMap().entries.map((e) => TableRow(
-                decoration: BoxDecoration(
-                    color: e.key.isEven ? Colors.transparent : Colors.white.withOpacity(0.03)),
-                children: e.value,
-              )),
-        ],
+                            color: cs.onSurface.withValues(alpha: 0.6),
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ))
+                  .toList(),
+            ),
+            ...rows.asMap().entries.map((e) => TableRow(
+                  decoration: BoxDecoration(
+                    color:
+                        e.key.isEven ? Colors.transparent : cp.tableRowAlt,
+                  ),
+                  children: e.value,
+                )),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _cell(String text, {bool bold = false, bool small = false, bool muted = false}) =>
+  Widget _cell(String text,
+          {bool bold = false, bool small = false, bool muted = false}) =>
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        child: Text(text,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-                color: muted ? Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54) : Theme.of(context).colorScheme.onSurface,
-                fontSize: small ? 11 : 12,
-                fontWeight: bold ? FontWeight.bold : FontWeight.normal)),
+        child: Text(
+          text,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: muted
+                ? context.cs.onSurface.withValues(alpha: 0.55)
+                : context.cs.onSurface,
+            fontSize: small ? 11 : 12,
+            fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+            fontFeatures: kTabularNumbers,
+          ),
+        ),
       );
 
   Widget _playerNameCell(Player p, {bool bold = false}) {
@@ -368,26 +446,35 @@ class _InningsCardState extends State<_InningsCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(p.name,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  color: bold ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface,
-                  fontSize: 12,
-                  fontWeight: bold ? FontWeight.bold : FontWeight.normal)),
+          Text(
+            p.name,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: bold ? context.cp.accent : context.cs.onSurface,
+              fontSize: 12,
+              fontWeight: bold ? FontWeight.bold : FontWeight.w500,
+            ),
+          ),
           if (playerBadges.isNotEmpty) ...[
             const SizedBox(height: 3),
             Wrap(
               spacing: 3,
               children: playerBadges
                   .map((b) => Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 4, vertical: 1),
                         decoration: BoxDecoration(
-                          color: b.color.withOpacity(0.85),
+                          color: b.color.withValues(alpha: 0.9),
                           borderRadius: BorderRadius.circular(3),
                         ),
-                        child: Text(b.label,
-                            style: TextStyle(
-                                color: Theme.of(context).colorScheme.onSurface, fontSize: 9, fontWeight: FontWeight.bold)),
+                        child: Text(
+                          b.label,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ))
                   .toList(),
             ),
@@ -398,66 +485,85 @@ class _InningsCardState extends State<_InningsCard> {
   }
 
   Widget _extrasSummary() {
+    final cp = context.cp;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        color: context.cs.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cp.cardBorder),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _extraChip('Wides', innings.wides, Colors.orange),
-          _extraChip('No Balls', innings.noBalls, Colors.amber),
-          _extraChip('Byes', innings.byes, Colors.teal),
-          _extraChip('Leg Byes', innings.legByes, Colors.cyan),
-          _extraChip('Total', innings.totalExtras, Theme.of(context).colorScheme.primary),
+          _extraChip('Wides', innings.wides, cp.wide),
+          _extraChip('No Balls', innings.noBalls, cp.noBall),
+          _extraChip('Byes', innings.byes, cp.bye),
+          _extraChip('Leg Byes', innings.legByes, cp.legBye),
+          _extraChip('Total', innings.totalExtras, cp.accent),
         ],
       ),
     );
   }
 
   Widget _fowSection() {
-    final setSize = ms.setup.setSize;
-    final isHundred = ms.setup.isHundred;
+    final cs = context.cs;
+    final cp = context.cp;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cp.cardBorder),
       ),
       child: Wrap(
-        spacing: 10, runSpacing: 10,
+        spacing: 10,
+        runSpacing: 10,
         children: innings.fallOfWickets.map((fow) {
           final String overLabel;
-          if (isHundred) {
+          if (_isHundred) {
             overLabel = '${fow.balls} balls';
           } else {
-            final ov = fow.balls ~/ setSize;
-            final ball = fow.balls % setSize;
+            final ov = fow.balls ~/ _setSize;
+            final ball = fow.balls % _setSize;
             overLabel = '$ov.$ball ov';
           }
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: Colors.red.shade900.withOpacity(0.25),
+              color: cp.wicket.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.red.withOpacity(0.25)),
+              border: Border.all(color: cp.wicket.withValues(alpha: 0.3)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('${fow.wicketNumber}-${fow.score}',
-                    style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold, fontSize: 14)),
+                Text(
+                  '${fow.wicketNumber}-${fow.score}',
+                  style: TextStyle(
+                    color: cs.onSurface,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    fontFeatures: kTabularNumbers,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text(fow.batsmanName,
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6), fontSize: 11)),
-                Text(overLabel,
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38), fontSize: 10)),
+                Text(
+                  fow.batsmanName,
+                  style: TextStyle(
+                    color: cs.onSurface.withValues(alpha: 0.65),
+                    fontSize: 11,
+                  ),
+                ),
+                Text(
+                  overLabel,
+                  style: TextStyle(
+                    color: cs.onSurface.withValues(alpha: 0.45),
+                    fontSize: 10,
+                    fontFeatures: kTabularNumbers,
+                  ),
+                ),
               ],
             ),
           );
@@ -467,11 +573,13 @@ class _InningsCardState extends State<_InningsCard> {
   }
 
   Widget _partnershipTable() {
+    final cs = context.cs;
+    final cp = context.cp;
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cp.cardBorder),
       ),
       child: Column(
         children: innings.partnerships.asMap().entries.map((e) {
@@ -481,14 +589,18 @@ class _InningsCardState extends State<_InningsCard> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
               border: idx > 0
-                  ? Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant))
+                  ? Border(top: BorderSide(color: cs.outlineVariant))
                   : null,
             ),
             child: Row(children: [
               Expanded(
                 child: Text(
                   '${p.bat1Name}\n${p.bat1Runs}(${p.bat1Balls})',
-                  style: const TextStyle(color: Color(0xFF4FC3F7), fontSize: 12),
+                  style: TextStyle(
+                    color: cp.four,
+                    fontSize: 12,
+                    fontFeatures: kTabularNumbers,
+                  ),
                 ),
               ),
               SizedBox(
@@ -497,16 +609,22 @@ class _InningsCardState extends State<_InningsCard> {
                   '${p.totalRuns}(${p.totalBalls})',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13),
+                    color: cs.onSurface,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    fontFeatures: kTabularNumbers,
+                  ),
                 ),
               ),
               Expanded(
                 child: Text(
                   '${p.bat2Name}\n${p.bat2Runs}(${p.bat2Balls})',
                   textAlign: TextAlign.right,
-                  style: const TextStyle(color: Color(0xFF4FC3F7), fontSize: 12),
+                  style: TextStyle(
+                    color: cp.four,
+                    fontSize: 12,
+                    fontFeatures: kTabularNumbers,
+                  ),
                 ),
               ),
             ]),
@@ -517,8 +635,137 @@ class _InningsCardState extends State<_InningsCard> {
   }
 
   Widget _extraChip(String label, int val, Color color) => Column(children: [
-        Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54), fontSize: 11)),
+        Text(
+          label,
+          style: TextStyle(
+            color: context.cs.onSurface.withValues(alpha: 0.55),
+            fontSize: 11,
+          ),
+        ),
         const SizedBox(height: 2),
-        Text('$val', style: TextStyle(color: color, fontSize: 16, fontWeight: FontWeight.bold)),
+        Text(
+          '$val',
+          style: TextStyle(
+            color: color,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            fontFeatures: kTabularNumbers,
+          ),
+        ),
       ]);
+}
+
+// ── Animated Over-by-Over Manhattan Chart ─────────────────────────────────────
+
+class _OverRunsChart extends StatefulWidget {
+  final List<List<String>> overHistory;
+
+  const _OverRunsChart({required this.overHistory});
+
+  @override
+  State<_OverRunsChart> createState() => _OverRunsChartState();
+}
+
+class _OverRunsChartState extends State<_OverRunsChart>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _progress;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    )..forward();
+    _progress = CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    final cp = context.cp;
+    final data = widget.overHistory.map((over) {
+      var runs = 0;
+      var wickets = 0;
+      for (final token in over) {
+        runs += Innings.ballTokenRuns(token);
+        final u = token.toUpperCase();
+        if (u == 'W' || u.endsWith('+W')) wickets++;
+      }
+      return (runs: runs, wickets: wickets);
+    }).toList();
+
+    final maxRuns =
+        math.max(6, data.fold<int>(0, (m, d) => math.max(m, d.runs)));
+
+    return Container(
+      height: 120,
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
+      decoration: BoxDecoration(
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cp.cardBorder),
+      ),
+      child: AnimatedBuilder(
+        animation: _progress,
+        builder: (_, __) => Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: List.generate(data.length, (i) {
+            final item = data[i];
+            final frac = (item.runs / maxRuns) * _progress.value;
+            final barColor = item.wickets > 0
+                ? cp.wicket
+                : item.runs >= 10
+                    ? cp.six
+                    : cp.accent;
+            return Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (item.runs > 0)
+                      Text(
+                        '${item.runs}',
+                        style: TextStyle(
+                          color: cs.onSurface.withValues(alpha: 0.6),
+                          fontSize: 8,
+                          fontWeight: FontWeight.bold,
+                          fontFeatures: kTabularNumbers,
+                        ),
+                      ),
+                    const SizedBox(height: 2),
+                    Container(
+                      height: math.max(3.0, 62.0 * frac),
+                      decoration: BoxDecoration(
+                        color: barColor.withValues(alpha: 0.85),
+                        borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(3)),
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${i + 1}',
+                      style: TextStyle(
+                        color: cs.onSurface.withValues(alpha: 0.4),
+                        fontSize: 8,
+                        fontFeatures: kTabularNumbers,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ),
+      ),
+    );
+  }
 }

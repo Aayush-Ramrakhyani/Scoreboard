@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../tournament_models.dart';
 import '../saved_template.dart';
 import '../services/template_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/tap_scale.dart';
 import 'squad_entry.dart';
 import 'tournament_home_screen.dart';
 
@@ -57,8 +59,8 @@ class _MultiFormatSeriesSetupScreenState
         MatchFormat.t10 => 'T10',
         MatchFormat.t20 => 'T20',
         MatchFormat.odi => 'ODI',
+        MatchFormat.hundred => 'Hundred',
         MatchFormat.test => 'Test',
-        _ => f.name.toUpperCase(),
       };
 
   void _addSegment() {
@@ -139,8 +141,8 @@ class _MultiFormatSeriesSetupScreenState
             style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold)),
         bottom: TabBar(
           controller: _tab,
-          labelColor: Colors.deepOrangeAccent,
-          unselectedLabelColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
+          labelColor: context.cs.onSurface,
+          unselectedLabelColor: context.cs.onSurface.withValues(alpha: 0.5),
           indicatorColor: Colors.deepOrangeAccent,
           tabs: [
             const Tab(text: 'Series Info'),
@@ -154,11 +156,11 @@ class _MultiFormatSeriesSetupScreenState
         children: [
           _buildInfo(),
           Column(children: [
-            _teamHeader(_t1Ctrl, Theme.of(context).colorScheme.primary, _squad1),
+            _teamHeader(_t1Ctrl, context.cp.accent, _squad1),
             Expanded(
                 child: SquadEntryWidget(
                     players: _squad1,
-                    accentColor: Theme.of(context).colorScheme.primary,
+                    accentColor: context.cp.accent,
                     onAddPlayer: _squad1.length < 21
                         ? () => setState(() => _squad1
                             .add(PlayerSetupData('Player ${_squad1.length + 1}')))
@@ -171,11 +173,11 @@ class _MultiFormatSeriesSetupScreenState
                         : null)),
           ]),
           Column(children: [
-            _teamHeader(_t2Ctrl, Colors.blue.shade700, _squad2),
+            _teamHeader(_t2Ctrl, context.cp.four, _squad2),
             Expanded(
                 child: SquadEntryWidget(
                     players: _squad2,
-                    accentColor: Colors.blue.shade700,
+                    accentColor: context.cp.four,
                     onAddPlayer: _squad2.length < 21
                         ? () => setState(() => _squad2
                             .add(PlayerSetupData('Player ${_squad2.length + 1}')))
@@ -241,19 +243,25 @@ class _MultiFormatSeriesSetupScreenState
         ],
 
         const SizedBox(height: 32),
-        ElevatedButton(
-          onPressed: _segments.isEmpty ? null : _start,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _color,
-            foregroundColor: Theme.of(context).colorScheme.onSurface,
-            disabledBackgroundColor: Theme.of(context).colorScheme.outlineVariant,
-            padding: const EdgeInsets.symmetric(vertical: 18),
-            textStyle:
-                const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        TapScale(
+          onTap: _segments.isEmpty ? null : _start,
+          child: SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _segments.isEmpty ? null : _start,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _color,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: context.cs.outlineVariant,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                textStyle:
+                    const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                shape:
+                    RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: const Text('Start Multi-Format Series'),
+            ),
           ),
-          child: const Text('Start Multi-Format Series'),
         ),
       ]),
     );
@@ -271,8 +279,10 @@ class _MultiFormatSeriesSetupScreenState
       (MatchFormat.t10, 'T10', '10 overs'),
       (MatchFormat.t20, 'T20', '20 overs'),
       (MatchFormat.odi, 'ODI', '50 overs'),
+      (MatchFormat.hundred, 'Hundred', '100 balls'),
       (MatchFormat.test, 'Test', '2 innings'),
     ];
+    final cs = context.cs;
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -289,25 +299,26 @@ class _MultiFormatSeriesSetupScreenState
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
               color: sel
-                  ? Colors.deepOrange.shade700.withValues(alpha:0.4)
-                  : Theme.of(context).colorScheme.surface,
+                  ? _color.withValues(alpha: 0.16)
+                  : cs.surface,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                  color: sel ? Colors.deepOrangeAccent : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)),
+                  color: sel ? Colors.deepOrangeAccent : context.cp.cardBorder,
+                  width: sel ? 1.5 : 1),
             ),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(f.$2,
                       style: TextStyle(
-                          color: sel ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                          color: cs.onSurface,
                           fontWeight: sel
                               ? FontWeight.bold
-                              : FontWeight.normal,
+                              : FontWeight.w500,
                           fontSize: 13)),
                   Text(f.$3,
                       style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38), fontSize: 11)),
+                          color: cs.onSurface.withValues(alpha: 0.5), fontSize: 11)),
                 ]),
           ),
         );
@@ -410,8 +421,8 @@ class _MultiFormatSeriesSetupScreenState
               color: c.withValues(alpha:0.7),
               borderRadius: BorderRadius.circular(6)),
           child: Text(fmt,
-              style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
+              style: const TextStyle(
+                  color: Colors.white,
                   fontSize: 11,
                   fontWeight: FontWeight.bold)),
         ),

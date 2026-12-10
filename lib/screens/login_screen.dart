@@ -1,6 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../services/firebase_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/tap_scale.dart';
 import 'mode_select_screen.dart';
 
 /// Entry point for authentication — supports Google Sign-In, email/password
@@ -91,81 +93,119 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.sports_cricket, color: cs.onSurface, size: 58),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Cricket Scoreboard',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        color: cs.onSurface,
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    child: Text(
-                      _isRegister
-                          ? 'Create your account'
-                          : 'Sign in to continue',
-                      key: ValueKey(_isRegister),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          color: cs.onSurface.withValues(alpha: 0.55),
-                          fontSize: 13),
+                  StaggeredEntrance(
+                    index: 0,
+                    child: Container(
+                      width: 74,
+                      height: 74,
+                      decoration: BoxDecoration(
+                        color: context.cp.accentSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.sports_cricket,
+                          color: context.cp.accent, size: 38),
                     ),
                   ),
-                  const SizedBox(height: 36),
-                  _googleBtn(cs),
+                  const SizedBox(height: 14),
+                  StaggeredEntrance(
+                    index: 1,
+                    child: Column(
+                      children: [
+                        Text(
+                          'Cricket Scoreboard',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              color: cs.onSurface,
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 6),
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          child: Text(
+                            _isRegister
+                                ? 'Create your account'
+                                : 'Sign in to continue',
+                            key: ValueKey(_isRegister),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                color: cs.onSurface.withValues(alpha: 0.55),
+                                fontSize: 13),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+                  StaggeredEntrance(index: 2, child: _googleBtn(cs)),
                   const SizedBox(height: 20),
-                  _orDivider(cs),
+                  StaggeredEntrance(index: 3, child: _orDivider(cs)),
                   const SizedBox(height: 20),
-                  _inputField(
-                    cs: cs,
-                    ctrl: _emailCtrl,
-                    label: 'Email',
-                    icon: Icons.email_outlined,
-                    keyboardType: TextInputType.emailAddress,
+                  StaggeredEntrance(
+                    index: 4,
+                    child: _inputField(
+                      cs: cs,
+                      ctrl: _emailCtrl,
+                      label: 'Email',
+                      icon: Icons.email_outlined,
+                      keyboardType: TextInputType.emailAddress,
+                      action: TextInputAction.next,
+                    ),
                   ),
                   const SizedBox(height: 12),
-                  _inputField(
-                    cs: cs,
-                    ctrl: _passCtrl,
-                    label: 'Password',
-                    icon: Icons.lock_outline,
-                    obscure: _obscure,
-                    suffix: IconButton(
-                      icon: Icon(
-                          _obscure
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
-                          color: cs.onSurface.withValues(alpha: 0.45),
-                          size: 20),
-                      onPressed: () =>
-                          setState(() => _obscure = !_obscure),
+                  StaggeredEntrance(
+                    index: 5,
+                    child: _inputField(
+                      cs: cs,
+                      ctrl: _passCtrl,
+                      label: 'Password',
+                      icon: Icons.lock_outline,
+                      obscure: _obscure,
+                      action: TextInputAction.done,
+                      onSubmitted: (_) => _emailAction(),
+                      suffix: IconButton(
+                        icon: Icon(
+                            _obscure
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            color: cs.onSurface.withValues(alpha: 0.45),
+                            size: 20),
+                        onPressed: () =>
+                            setState(() => _obscure = !_obscure),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 22),
-                  ElevatedButton(
-                    onPressed: _loading ? null : _emailAction,
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                      textStyle: const TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.bold),
+                  StaggeredEntrance(
+                    index: 6,
+                    child: TapScale(
+                      onTap: _loading ? null : _emailAction,
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: _loading ? null : _emailAction,
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                            textStyle: const TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.bold),
+                          ),
+                          child: _loading
+                              ? SizedBox(
+                                  height: 18,
+                                  width: 18,
+                                  child: CircularProgressIndicator(
+                                      color: cs.onPrimary, strokeWidth: 2))
+                              : Text(_isRegister ? 'Create Account' : 'Sign In'),
+                        ),
+                      ),
                     ),
-                    child: _loading
-                        ? SizedBox(
-                            height: 18,
-                            width: 18,
-                            child: CircularProgressIndicator(
-                                color: cs.onPrimary, strokeWidth: 2))
-                        : Text(_isRegister ? 'Create Account' : 'Sign In'),
                   ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  const SizedBox(height: 14),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
                         _isRegister
@@ -181,12 +221,22 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Text(
                           _isRegister ? 'Sign In' : 'Register',
                           style: TextStyle(
-                              color: cs.primary,
+                              color: context.cp.accent,
                               fontSize: 13,
                               fontWeight: FontWeight.bold),
                         ),
                       ),
                     ],
+                  ),
+                  TextButton(
+                    onPressed: _loading ? null : _goHome,
+                    child: Text(
+                      'Continue Offline (Local Matches)',
+                      style: TextStyle(
+                        color: cs.onSurface.withValues(alpha: 0.55),
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -231,7 +281,6 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 
   Widget _orDivider(ColorScheme cs) => Row(children: [
-        Divider(color: cs.outlineVariant, endIndent: 0),
         Expanded(child: Divider(color: cs.outlineVariant)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -250,6 +299,8 @@ class _LoginScreenState extends State<LoginScreen> {
     required String label,
     required IconData icon,
     TextInputType? keyboardType,
+    TextInputAction? action,
+    ValueChanged<String>? onSubmitted,
     bool obscure = false,
     Widget? suffix,
   }) =>
@@ -257,6 +308,8 @@ class _LoginScreenState extends State<LoginScreen> {
         controller: ctrl,
         obscureText: obscure,
         keyboardType: keyboardType,
+        textInputAction: action,
+        onSubmitted: onSubmitted,
         style: TextStyle(color: cs.onSurface),
         decoration: InputDecoration(
           labelText: label,

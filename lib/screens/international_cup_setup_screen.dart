@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../cup_data.dart';
 import '../tournament_models.dart';
+import '../theme/app_theme.dart';
+import '../widgets/tap_scale.dart';
 import 'squad_review_screen.dart';
 
 /// Setup wizard for an international cup (e.g. World Cup): selects the cup
@@ -41,18 +43,16 @@ class _InternationalCupSetupScreenState
 
   @override
   Widget build(BuildContext context) {
+    final cs = context.cs;
+    final cp = context.cp;
     return Scaffold(
-      appBar: AppBar(
-        iconTheme: IconThemeData(color: Theme.of(context).colorScheme.onSurface),
-        title: Text('International Cup',
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold)),
-      ),
+      appBar: AppBar(title: const Text('International Cup')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('SELECT CUP',
               style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
+                  color: cs.onSurface.withValues(alpha: 0.48),
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.5)),
@@ -62,62 +62,61 @@ class _InternationalCupSetupScreenState
             final selected = _cupType == ct;
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: GestureDetector(
+              child: TapScale(
                 onTap: () => setState(() => _cupType = ct),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
+                  duration: const Duration(milliseconds: 160),
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   decoration: BoxDecoration(
-                    color: selected
-                        ? Theme.of(context).colorScheme.surface
-                        : Theme.of(context).colorScheme.surface,
+                    color: selected ? cp.accentSoft : cs.surface,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: selected ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.outlineVariant,
-                      width: selected ? 1.5 : 1,
+                      color: selected ? cp.accent : cp.cardBorder,
+                      width: selected ? 1.6 : 1,
                     ),
                   ),
                   child: Row(children: [
                     Icon(meta.$4,
-                        color: selected ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
+                        color: selected
+                            ? cp.accent
+                            : cs.onSurface.withValues(alpha: 0.45),
                         size: 24),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(meta.$2,
                             style: TextStyle(
-                                color: selected ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                                color: cs.onSurface,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14)),
                         const SizedBox(height: 2),
                         Text(meta.$3,
                             style: TextStyle(
-                                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38), fontSize: 11)),
+                                color: cs.onSurface.withValues(alpha: 0.55),
+                                fontSize: 11)),
                       ]),
                     ),
                     if (selected)
-                      Icon(Icons.check_circle,
-                          color: Theme.of(context).colorScheme.primary, size: 20),
+                      Icon(Icons.check_circle, color: cp.accent, size: 20),
                   ]),
                 ),
               ),
             );
           }),
           const SizedBox(height: 32),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: _start,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                foregroundColor: Theme.of(context).colorScheme.onSurface,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                textStyle: const TextStyle(
-                    fontSize: 16, fontWeight: FontWeight.bold),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
+          TapScale(
+            onTap: _start,
+            child: SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _start,
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  textStyle: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                child: const Text('Start Tournament'),
               ),
-              child: const Text('Start Tournament'),
             ),
           ),
           const SizedBox(height: 20),

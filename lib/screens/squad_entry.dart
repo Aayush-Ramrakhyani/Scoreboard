@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models.dart';
 import '../services/firebase_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/tap_scale.dart';
 
 /// Mutable per-player state used while building a squad before it is committed.
 class PlayerSetupData {
@@ -69,6 +71,46 @@ String? validateSquad(List<PlayerSetupData> players, String teamName,
   return null;
 }
 
+/// Assigns a realistic balanced distribution of roles, bowling types,
+/// wicket-keeper, and captain across [players] (preserving existing choices).
+void autoAssignBalancedRoles(List<PlayerSetupData> players) {
+  if (players.isEmpty) return;
+  final hasCap = players.any((p) => p.isCaptain);
+  if (!hasCap) players.first.isCaptain = true;
+
+  var hasWk = players.any((p) => p.isWicketKeeper);
+  for (int i = 0; i < players.length; i++) {
+    final p = players[i];
+    if (p.isWicketKeeper) {
+      p.role = PlayerRole.batter;
+      p.bowlerType = null;
+      continue;
+    }
+    if (!hasWk && i == 1) {
+      p.isWicketKeeper = true;
+      p.role = PlayerRole.batter;
+      p.bowlerType = null;
+      hasWk = true;
+      continue;
+    }
+    if (p.role == null) {
+      final ratio = i / players.length;
+      if (ratio < 0.42) {
+        p.role = PlayerRole.batter;
+        p.bowlerType = null;
+      } else if (ratio < 0.64) {
+        p.role = PlayerRole.allRounder;
+        p.bowlerType ??= i.isEven ? BowlerType.fast : BowlerType.spin;
+      } else {
+        p.role = PlayerRole.bowler;
+        p.bowlerType ??= i % 3 == 0 ? BowlerType.spin : BowlerType.fast;
+      }
+    } else if (p.needsBowlerType && p.bowlerType == null) {
+      p.bowlerType = i.isEven ? BowlerType.fast : BowlerType.spin;
+    }
+  }
+}
+
 class SquadEntryWidget extends StatefulWidget {
   final List<PlayerSetupData> players;
   final Color accentColor;
@@ -91,176 +133,231 @@ class _SquadEntryWidgetState extends State<SquadEntryWidget> {
   @override
   Widget build(BuildContext context) {
     final players = widget.players;
+    final cs = context.cs;
+    final cp = context.cp;
 
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      itemCount: players.length + (widget.onAddPlayer != null ? 1 : 0),
-      itemBuilder: (_, i) {
-        if (widget.onAddPlayer != null && i == players.length) {
-          return Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            child: OutlinedButton.icon(
-              onPressed: widget.onAddPlayer,
-              icon: Icon(Icons.person_add,
-                  color: Theme.of(context).colorScheme.primary, size: 18),
-              label: Text('Add Player',
-                  style: TextStyle(color: Theme.of(context).colorScheme.primary)),
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: Colors.green),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 2),
+          child: Row(children: [
+            Text(
+              '${players.length} players',
+              style: TextStyle(
+                color: cs.onSurface.withValues(alpha: 0.55),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
               ),
             ),
-          );
-        }
-
-        final p = players[i];
-        // Only captain is limited to 1 — WK can be multiple in a squad
-        final captainTaken =
-            players.asMap().entries.any((e) => e.key != i && e.value.isCaptain);
-
-        return Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-          ),
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                CircleAvatar(
-                  radius: 14,
-                  backgroundColor: widget.accentColor,
-                  child: Text('${i + 1}',
-                      style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurface)),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    controller: p.nameCtrl,
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontSize: 14),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      contentPadding:
-                          const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      hintText: 'Player name',
-                      hintStyle: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.3)),
-                      enabledBorder: OutlineInputBorder(
-                        borderSide: BorderSide(color: Theme.of(context).colorScheme.surface),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderSide: BorderSide(
-                            color: Theme.of(context).colorScheme.primary, width: 1.5),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      filled: true,
-                      fillColor: Theme.of(context).scaffoldBackgroundColor,
+            const Spacer(),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: cp.accent,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: const Icon(Icons.auto_fix_high, size: 15),
+              label: const Text('Auto-fill roles',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              onPressed: () => setState(() => autoAssignBalancedRoles(players)),
+            ),
+          ]),
+        ),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            itemCount: players.length + (widget.onAddPlayer != null ? 1 : 0),
+            itemBuilder: (_, i) {
+              if (widget.onAddPlayer != null && i == players.length) {
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: OutlinedButton.icon(
+                    onPressed: widget.onAddPlayer,
+                    icon: Icon(Icons.person_add, color: cp.accent, size: 18),
+                    label: Text('Add Player',
+                        style: TextStyle(
+                            color: cp.accent, fontWeight: FontWeight.bold)),
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: cp.accent),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
                     ),
                   ),
+                );
+              }
+
+              final p = players[i];
+              final captainTaken = players
+                  .asMap()
+                  .entries
+                  .any((e) => e.key != i && e.value.isCaptain);
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  color: cs.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: cp.cardBorder),
                 ),
-                ..._buildBadges(p).map((b) => Padding(
-                      padding: const EdgeInsets.only(left: 4),
-                      child: _badgeChip(b.label, b.color),
-                    )),
-                if (widget.onRemovePlayer != null)
-                  GestureDetector(
-                    onTap: () => widget.onRemovePlayer!(i),
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: Icon(Icons.remove_circle_outline,
-                          color: Colors.redAccent.withValues(alpha: 0.8), size: 20),
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      CircleAvatar(
+                        radius: 14,
+                        backgroundColor: widget.accentColor,
+                        child: Text(
+                          '${i + 1}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: widget.accentColor.computeLuminance() > 0.5
+                                ? Colors.black
+                                : Colors.white,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: p.nameCtrl,
+                          style: TextStyle(color: cs.onSurface, fontSize: 14),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 8),
+                            hintText: 'Player name',
+                            hintStyle: TextStyle(
+                                color: cs.onSurface.withValues(alpha: 0.3)),
+                            enabledBorder: OutlineInputBorder(
+                              borderSide: BorderSide(color: cs.outlineVariant),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderSide:
+                                  BorderSide(color: cp.accent, width: 1.5),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            filled: true,
+                            fillColor: Theme.of(context).scaffoldBackgroundColor,
+                          ),
+                        ),
+                      ),
+                      ..._buildBadges(p).map((b) => Padding(
+                            padding: const EdgeInsets.only(left: 4),
+                            child: _badgeChip(b.label, b.color),
+                          )),
+                      if (widget.onRemovePlayer != null)
+                        GestureDetector(
+                          onTap: () => widget.onRemovePlayer!(i),
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: Icon(Icons.remove_circle_outline,
+                                color: cp.negative, size: 20),
+                          ),
+                        ),
+                    ]),
+                    const SizedBox(height: 10),
+                    _sectionLabel('PLAYING ROLE'),
+                    const SizedBox(height: 6),
+                    Wrap(spacing: 6, runSpacing: 6, children: [
+                      _roleChip(
+                        label: 'Batter',
+                        selected: p.role == PlayerRole.batter,
+                        color: const Color(0xFF2E7D32),
+                        locked: p.isWicketKeeper,
+                        onTap: p.isWicketKeeper
+                            ? null
+                            : () => setState(() {
+                                  p.role = PlayerRole.batter;
+                                  p.bowlerType = null;
+                                }),
+                      ),
+                      _roleChip(
+                        label: 'Bowler',
+                        selected: p.role == PlayerRole.bowler,
+                        color: const Color(0xFFBF360C),
+                        locked: p.isWicketKeeper,
+                        onTap: p.isWicketKeeper
+                            ? null
+                            : () => setState(() => p.role = PlayerRole.bowler),
+                      ),
+                      _roleChip(
+                        label: 'All-Rounder',
+                        selected: p.role == PlayerRole.allRounder,
+                        color: const Color(0xFF6A1B9A),
+                        locked: p.isWicketKeeper,
+                        onTap: p.isWicketKeeper
+                            ? null
+                            : () =>
+                                setState(() => p.role = PlayerRole.allRounder),
+                      ),
+                    ]),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      child: p.needsBowlerType
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Row(children: [
+                                Text(
+                                  'Type:',
+                                  style: TextStyle(
+                                      color:
+                                          cs.onSurface.withValues(alpha: 0.55),
+                                      fontSize: 12),
+                                ),
+                                const SizedBox(width: 8),
+                                _typeChip(p, BowlerType.fast, 'Fast'),
+                                const SizedBox(width: 6),
+                                _typeChip(p, BowlerType.spin, 'Spin'),
+                              ]),
+                            )
+                          : const SizedBox.shrink(),
                     ),
-                  ),
-              ]),
-              const SizedBox(height: 10),
-              _sectionLabel('PLAYING ROLE'),
-              const SizedBox(height: 6),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                _roleChip(
-                  label: 'Batter',
-                  selected: p.role == PlayerRole.batter,
-                  color: const Color(0xFF388E3C),
-                  locked: p.isWicketKeeper,
-                  onTap: p.isWicketKeeper
-                      ? null
-                      : () => setState(() {
+                    const SizedBox(height: 10),
+                    Divider(color: cs.outlineVariant, height: 1),
+                    const SizedBox(height: 10),
+                    _sectionLabel('DESIGNATION'),
+                    const SizedBox(height: 6),
+                    Wrap(spacing: 8, runSpacing: 6, children: [
+                      _toggleChip(
+                        label: 'Wicket Keeper',
+                        icon: Icons.sports_cricket,
+                        active: p.isWicketKeeper,
+                        color: const Color(0xFF1565C0),
+                        disabled: false,
+                        onTap: () => setState(() {
+                          p.isWicketKeeper = !p.isWicketKeeper;
+                          if (p.isWicketKeeper) {
                             p.role = PlayerRole.batter;
                             p.bowlerType = null;
-                          }),
+                          } else {
+                            p.role = null;
+                          }
+                        }),
+                      ),
+                      _toggleChip(
+                        label: 'Captain',
+                        icon: Icons.star,
+                        active: p.isCaptain,
+                        color: const Color(0xFFF59E0B),
+                        disabled: captainTaken,
+                        onTap: captainTaken
+                            ? null
+                            : () => setState(() => p.isCaptain = !p.isCaptain),
+                      ),
+                    ]),
+                  ],
                 ),
-                _roleChip(
-                  label: 'Bowler',
-                  selected: p.role == PlayerRole.bowler,
-                  color: const Color(0xFFBF360C),
-                  locked: p.isWicketKeeper,
-                  onTap: p.isWicketKeeper
-                      ? null
-                      : () => setState(() => p.role = PlayerRole.bowler),
-                ),
-                _roleChip(
-                  label: 'All-Rounder',
-                  selected: p.role == PlayerRole.allRounder,
-                  color: const Color(0xFF6A1B9A),
-                  locked: p.isWicketKeeper,
-                  onTap: p.isWicketKeeper
-                      ? null
-                      : () => setState(() => p.role = PlayerRole.allRounder),
-                ),
-              ]),
-              if (p.needsBowlerType) ...[
-                const SizedBox(height: 8),
-                Row(children: [
-                  Text('Type:',
-                      style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54), fontSize: 12)),
-                  const SizedBox(width: 8),
-                  _typeChip(p, BowlerType.fast, 'Fast'),
-                  const SizedBox(width: 6),
-                  _typeChip(p, BowlerType.spin, 'Spin'),
-                ]),
-              ],
-              const SizedBox(height: 10),
-              Divider(color: Theme.of(context).colorScheme.outlineVariant, height: 1),
-              const SizedBox(height: 10),
-              _sectionLabel('DESIGNATION'),
-              const SizedBox(height: 6),
-              Wrap(spacing: 8, runSpacing: 6, children: [
-                _toggleChip(
-                  label: 'Wicket Keeper',
-                  icon: Icons.sports_cricket,
-                  active: p.isWicketKeeper,
-                  color: const Color(0xFF1565C0),
-                  disabled: false, // multiple WKs allowed in a squad
-                  onTap: () => setState(() {
-                    p.isWicketKeeper = !p.isWicketKeeper;
-                    if (p.isWicketKeeper) {
-                      p.role = PlayerRole.batter;
-                      p.bowlerType = null;
-                    } else {
-                      p.role = null;
-                    }
-                  }),
-                ),
-                _toggleChip(
-                  label: 'Captain',
-                  icon: Icons.star,
-                  active: p.isCaptain,
-                  color: const Color(0xFFF9A825),
-                  disabled: captainTaken,
-                  // setState rebuilds ALL cards so captainTaken recalculates everywhere
-                  onTap: captainTaken
-                      ? null
-                      : () => setState(() => p.isCaptain = !p.isCaptain),
-                ),
-              ]),
-            ],
+              );
+            },
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 
@@ -376,8 +473,8 @@ class _SquadEntryWidgetState extends State<SquadEntryWidget> {
         decoration:
             BoxDecoration(color: color, borderRadius: BorderRadius.circular(5)),
         child: Text(label,
-            style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface, fontSize: 9, fontWeight: FontWeight.bold)),
+            style: const TextStyle(
+                color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
       );
 
   List<({String label, Color color})> _buildBadges(PlayerSetupData p) {
@@ -510,13 +607,12 @@ class _TeamPickerSheetState extends State<_TeamPickerSheet> {
                         children: [
                           Icon(Icons.group_add,
                               color: Theme.of(context).colorScheme.outlineVariant, size: 44),
-                          SizedBox(height: 12),
-                          Text('No saved teams yet',
-                              style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54))),
-                          SizedBox(height: 4),
+                          const SizedBox(height: 12),
+                          const Text('No saved teams yet'),
+                          const SizedBox(height: 4),
                           Text('Go to My Teams to create one',
                               style: TextStyle(
-                                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.3), fontSize: 12)),
+                                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4), fontSize: 12)),
                         ],
                       ),
                     )
@@ -527,7 +623,7 @@ class _TeamPickerSheetState extends State<_TeamPickerSheet> {
                           const SizedBox(height: 8),
                       itemBuilder: (ctx, i) {
                         final t = _teams![i];
-                        return GestureDetector(
+                        return TapScale(
                           onTap: () => Navigator.pop(context, t),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
@@ -539,7 +635,7 @@ class _TeamPickerSheetState extends State<_TeamPickerSheet> {
                             ),
                             child: Row(children: [
                               Icon(Icons.groups,
-                                  color: Theme.of(context).colorScheme.primary, size: 20),
+                                  color: context.cp.accent, size: 20),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(

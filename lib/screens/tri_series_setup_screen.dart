@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../tournament_models.dart';
 import '../saved_template.dart';
 import '../services/template_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/tap_scale.dart';
 import 'squad_entry.dart';
 import 'tournament_home_screen.dart';
 
@@ -109,8 +111,8 @@ class _TriSeriesSetupScreenState extends State<TriSeriesSetupScreen>
             style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold)),
         bottom: TabBar(
           controller: _tab,
-          labelColor: Colors.indigoAccent,
-          unselectedLabelColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
+          labelColor: context.cs.onSurface,
+          unselectedLabelColor: context.cs.onSurface.withValues(alpha: 0.5),
           indicatorColor: Colors.indigoAccent,
           tabs: [
             const Tab(text: 'Info'),
@@ -127,9 +129,9 @@ class _TriSeriesSetupScreenState extends State<TriSeriesSetupScreen>
           ...[0, 1, 2].map((i) {
             final sq = _squads[i];
             final accent = [
-              Theme.of(context).colorScheme.primary,
-              Colors.blue.shade700,
-              Colors.purple.shade700,
+              context.cp.accent,
+              context.cp.four,
+              context.cp.six,
             ][i];
             return Column(children: [
               _teamHeader(_names[i], accent, sq),
@@ -167,16 +169,22 @@ class _TriSeriesSetupScreenState extends State<TriSeriesSetupScreen>
             )),
         _formatPicker(),
         const SizedBox(height: 32),
-        ElevatedButton(
-          onPressed: _start,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.indigo.shade600,
-            foregroundColor: Theme.of(context).colorScheme.onSurface,
-            padding: const EdgeInsets.symmetric(vertical: 18),
-            textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        TapScale(
+          onTap: _start,
+          child: SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _start,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.indigo.shade600,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: const Text('Start Tri-Series'),
+            ),
           ),
-          child: const Text('Start Tri-Series'),
         ),
       ]),
     );
@@ -185,16 +193,16 @@ class _TriSeriesSetupScreenState extends State<TriSeriesSetupScreen>
   Widget _infoCard() => Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.indigo.shade900.withOpacity(0.4),
+          color: Colors.indigo.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.indigoAccent.withOpacity(0.3)),
+          border: Border.all(color: Colors.indigoAccent.withValues(alpha: 0.35)),
         ),
         child: Text(
           '• 3 teams · each pair plays twice = 6 league matches\n'
           '• Points: Win = 2, Tie = 1, Loss = 0\n'
           '• Tiebreaker: Net Run Rate\n'
           '• Top 2 teams play the Final',
-          style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6), fontSize: 13, height: 1.6),
+          style: TextStyle(color: context.cs.onSurface.withValues(alpha: 0.72), fontSize: 13, height: 1.6),
         ),
       );
 
@@ -203,12 +211,14 @@ class _TriSeriesSetupScreenState extends State<TriSeriesSetupScreen>
       (MatchFormat.t10, 'T10', '10 overs'),
       (MatchFormat.t20, 'T20', '20 overs'),
       (MatchFormat.odi, 'ODI', '50 overs'),
+      (MatchFormat.hundred, 'Hundred', '100 balls'),
     ];
+    final cs = context.cs;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('MATCH FORMAT',
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54), fontSize: 10,
+            style: TextStyle(color: cs.onSurface.withValues(alpha: 0.55), fontSize: 10,
                 fontWeight: FontWeight.bold, letterSpacing: 1.5)),
         const SizedBox(height: 10),
         Wrap(
@@ -221,16 +231,18 @@ class _TriSeriesSetupScreenState extends State<TriSeriesSetupScreen>
                 duration: const Duration(milliseconds: 150),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: sel ? Colors.indigo.shade700.withOpacity(0.5) : Theme.of(context).colorScheme.surface,
+                  color: sel ? Colors.indigo.withValues(alpha: 0.16) : cs.surface,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: sel ? Colors.indigoAccent : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)),
+                  border: Border.all(
+                      color: sel ? Colors.indigoAccent : context.cp.cardBorder,
+                      width: sel ? 1.5 : 1),
                 ),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(f.$2, style: TextStyle(
-                      color: sel ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                      fontWeight: sel ? FontWeight.bold : FontWeight.normal,
+                      color: cs.onSurface,
+                      fontWeight: sel ? FontWeight.bold : FontWeight.w500,
                       fontSize: 13)),
-                  Text(f.$3, style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38), fontSize: 11)),
+                  Text(f.$3, style: TextStyle(color: cs.onSurface.withValues(alpha: 0.5), fontSize: 11)),
                 ]),
               ),
             );

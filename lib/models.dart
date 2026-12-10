@@ -89,7 +89,7 @@ class Player {
   int widesBowled = 0;
   int noBallsBowled = 0;
   int maidens = 0;
-  int _lastOverStartRuns = 0;
+  int lastOverStartRuns = 0;
 
   // arrival order (0 = not yet come in)
   int battingPosition = 0;
@@ -102,6 +102,14 @@ class Player {
     this.isCaptain = false,
     this.isWicketKeeper = false,
   });
+
+  Player cloneConfig() => Player(
+        name,
+        role: role,
+        bowlerType: bowlerType,
+        isCaptain: isCaptain,
+        isWicketKeeper: isWicketKeeper,
+      );
 
   double get strikeRate =>
       ballsFaced == 0 ? 0 : (runsScored / ballsFaced) * 100;
@@ -121,8 +129,8 @@ class Player {
     return (runsConceded / ballsBowled) * 6;
   }
 
-  void startNewOver() => _lastOverStartRuns = runsConceded;
-  bool checkMaiden() => runsConceded == _lastOverStartRuns;
+  void startNewOver() => lastOverStartRuns = runsConceded;
+  bool checkMaiden() => runsConceded == lastOverStartRuns;
 
   List<({String label, Color color})> get badges {
     final list = <({String label, Color color})>[];
@@ -168,6 +176,7 @@ class Innings {
   int byes = 0;
   int legByes = 0;
   bool isComplete = false;
+  bool declared = false;
 
   int strikerIndex = 0;
   int nonStrikerIndex = 1;
@@ -178,9 +187,9 @@ class Innings {
   List<PartnershipEntry> partnerships = [];
 
   // Partnership snapshot tracking
-  int _pStartRuns = 0;
-  int _pStartBalls = 0;
-  Map<int, ({int runs, int balls})> _pStartStats = {};
+  int partnershipStartRuns = 0;
+  int partnershipStartBalls = 0;
+  Map<int, ({int runs, int balls})> partnershipStartStats = {};
 
   Innings(this.battingTeamPlayers, this.bowlingTeamPlayers);
 
@@ -189,9 +198,9 @@ class Innings {
   Player get currentBowler => bowlingTeamPlayers[currentBowlerIndex];
 
   void startPartnership() {
-    _pStartRuns = totalRuns;
-    _pStartBalls = balls;
-    _pStartStats = {
+    partnershipStartRuns = totalRuns;
+    partnershipStartBalls = balls;
+    partnershipStartStats = {
       strikerIndex: (
         runs: battingTeamPlayers[strikerIndex].runsScored,
         balls: battingTeamPlayers[strikerIndex].ballsFaced,
@@ -206,8 +215,8 @@ class Innings {
   void savePartnership({required int outIdx, required int partnerIdx}) {
     final b1 = battingTeamPlayers[outIdx];
     final b2 = battingTeamPlayers[partnerIdx];
-    final b1s = _pStartStats[outIdx] ?? (runs: 0, balls: 0);
-    final b2s = _pStartStats[partnerIdx] ?? (runs: 0, balls: 0);
+    final b1s = partnershipStartStats[outIdx] ?? (runs: 0, balls: 0);
+    final b2s = partnershipStartStats[partnerIdx] ?? (runs: 0, balls: 0);
     partnerships.add(PartnershipEntry(
       bat1Name: b1.name,
       bat1Runs: b1.runsScored - b1s.runs,
@@ -215,21 +224,23 @@ class Innings {
       bat2Name: b2.name,
       bat2Runs: b2.runsScored - b2s.runs,
       bat2Balls: b2.ballsFaced - b2s.balls,
-      totalRuns: totalRuns - _pStartRuns,
-      totalBalls: balls - _pStartBalls,
+      totalRuns: totalRuns - partnershipStartRuns,
+      totalBalls: balls - partnershipStartBalls,
     ));
     // Reset to prevent double-save if innings ends immediately after
-    _pStartRuns = totalRuns;
-    _pStartBalls = balls;
-    _pStartStats = {};
+    partnershipStartRuns = totalRuns;
+    partnershipStartBalls = balls;
+    partnershipStartStats = {};
   }
 
   void saveCurrentPartnership() {
-    if (balls == _pStartBalls && totalRuns == _pStartRuns) return;
+    if (balls == partnershipStartBalls && totalRuns == partnershipStartRuns) {
+      return;
+    }
     final b1 = battingTeamPlayers[strikerIndex];
     final b2 = battingTeamPlayers[nonStrikerIndex];
-    final b1s = _pStartStats[strikerIndex] ?? (runs: 0, balls: 0);
-    final b2s = _pStartStats[nonStrikerIndex] ?? (runs: 0, balls: 0);
+    final b1s = partnershipStartStats[strikerIndex] ?? (runs: 0, balls: 0);
+    final b2s = partnershipStartStats[nonStrikerIndex] ?? (runs: 0, balls: 0);
     partnerships.add(PartnershipEntry(
       bat1Name: b1.name,
       bat1Runs: b1.runsScored - b1s.runs,
@@ -237,8 +248,8 @@ class Innings {
       bat2Name: b2.name,
       bat2Runs: b2.runsScored - b2s.runs,
       bat2Balls: b2.ballsFaced - b2s.balls,
-      totalRuns: totalRuns - _pStartRuns,
-      totalBalls: balls - _pStartBalls,
+      totalRuns: totalRuns - partnershipStartRuns,
+      totalBalls: balls - partnershipStartBalls,
     ));
   }
 
@@ -253,6 +264,28 @@ class Innings {
 
   int get totalExtras => wides + noBalls + byes + legByes;
   bool get isOverComplete => balls % 6 == 0 && balls > 0;
+  bool isSetCompleteFor(int setSize) => balls % setSize == 0 && balls > 0;
+
+  /// Parses team runs scored from any ball log token (e.g. '4', 'WD+2', 'NB+B1', '1+W').
+  static int ballTokenRuns(String token) {
+    var t = token.trim().toUpperCase();
+    if (t.isEmpty || t == 'W') return 0;
+    if (t.endsWith('+W')) {
+      t = t.substring(0, t.length - 2);
+      if (t.isEmpty) return 0;
+    }
+    if (t.startsWith('WD') || t.startsWith('NB')) {
+      final plusIdx = t.indexOf('+');
+      if (plusIdx == -1) return 1;
+      var extraPart = t.substring(plusIdx + 1);
+      if (extraPart.startsWith('LB')) extraPart = extraPart.substring(2);
+      if (extraPart.startsWith('B')) extraPart = extraPart.substring(1);
+      return 1 + (int.tryParse(extraPart) ?? 0);
+    }
+    if (t.startsWith('LB')) return int.tryParse(t.substring(2)) ?? 0;
+    if (t.startsWith('B')) return int.tryParse(t.substring(1)) ?? 0;
+    return int.tryParse(t) ?? 0;
+  }
 }
 
 /// Immutable(ish) configuration chosen before the match starts (teams, format, overs).
@@ -282,6 +315,9 @@ class MatchSetup {
 
   // Balls per "over" (5 for Hundred, 6 for everything else)
   int get setSize => isHundred ? 5 : 6;
+  int get maxWickets => isSuperOver ? 2 : 10;
+  int get followOnThreshold => days >= 5 ? 200 : 150;
+  int get effectiveOvers => customOvers ?? overs;
 
   // Overs per innings for display and quota math
   int get overs {
@@ -325,6 +361,7 @@ class MatchState {
   Innings? innings4; // Test 2nd innings for team that batted 2nd
   int currentInnings = 1;
   bool team1BatsFirst = true;
+  bool followOnEnforced = false;
   bool matchOver = false;
   String matchResult = '';
   String winnerName = '';
@@ -342,19 +379,39 @@ class MatchState {
           isWicketKeeper: pi.isWicketKeeper))
       .toList();
 
-  void _resetBattingStats(List<Player> players) {
-    for (final p in players) {
-      p.runsScored = 0;
-      p.ballsFaced = 0;
-      p.fours = 0;
-      p.sixes = 0;
-      p.isOut = false;
-      p.hasPlayedInnings = false;
-      p.dismissalInfo = '';
-      p.battingPosition = 0;
-      p.bowlingPosition = 0;
+  bool isTeam1BattingIn(int inningsNum) => switch (inningsNum) {
+        1 => team1BatsFirst,
+        2 => !team1BatsFirst,
+        3 => followOnEnforced ? !team1BatsFirst : team1BatsFirst,
+        4 => followOnEnforced ? team1BatsFirst : !team1BatsFirst,
+        _ => team1BatsFirst,
+      };
+
+  String battingTeamIn(int inningsNum) =>
+      isTeam1BattingIn(inningsNum) ? setup.team1Name : setup.team2Name;
+
+  String bowlingTeamIn(int inningsNum) =>
+      isTeam1BattingIn(inningsNum) ? setup.team2Name : setup.team1Name;
+
+  int runsForTeam(bool isTeam1) {
+    var total = 0;
+    if (isTeam1BattingIn(1) == isTeam1) total += innings1.totalRuns;
+    if (currentInnings >= 2 && isTeam1BattingIn(2) == isTeam1) {
+      total += innings2.totalRuns;
     }
+    if (innings3 != null && isTeam1BattingIn(3) == isTeam1) {
+      total += innings3!.totalRuns;
+    }
+    if (innings4 != null && isTeam1BattingIn(4) == isTeam1) {
+      total += innings4!.totalRuns;
+    }
+    return total;
   }
+
+  bool get canEnforceFollowOn =>
+      setup.isTest &&
+      currentInnings == 2 &&
+      (innings1.totalRuns - innings2.totalRuns) >= setup.followOnThreshold;
 
   void startInnings() {
     if (currentInnings == 1) {
@@ -366,16 +423,15 @@ class MatchState {
       final bowling = team1BatsFirst ? team1Players : team2Players;
       innings2 = Innings(batting, bowling);
     } else if (currentInnings == 3) {
-      // Same batting team as inn1 — reset their batting stats for 2nd innings
-      final batting = team1BatsFirst ? team1Players : team2Players;
-      final bowling = team1BatsFirst ? team2Players : team1Players;
-      _resetBattingStats(batting);
+      // Fresh player instances preserve Test 1st-innings batting/bowling scorecards.
+      final t1Bats = isTeam1BattingIn(3);
+      final batting = _makePlayers(t1Bats ? setup.team1Players : setup.team2Players);
+      final bowling = _makePlayers(t1Bats ? setup.team2Players : setup.team1Players);
       innings3 = Innings(batting, bowling);
     } else if (currentInnings == 4) {
-      // Same batting team as inn2 — reset their batting stats for 2nd innings
-      final batting = team1BatsFirst ? team2Players : team1Players;
-      final bowling = team1BatsFirst ? team1Players : team2Players;
-      _resetBattingStats(batting);
+      final t1Bats = isTeam1BattingIn(4);
+      final batting = _makePlayers(t1Bats ? setup.team1Players : setup.team2Players);
+      final bowling = _makePlayers(t1Bats ? setup.team2Players : setup.team1Players);
       innings4 = Innings(batting, bowling);
     }
   }
@@ -395,20 +451,18 @@ class MatchState {
     }
   }
 
-  // Odd innings (1,3) → same team bats as inn1. Even (2,4) → opposite.
-  String get battingTeamName => currentInnings.isOdd
-      ? (team1BatsFirst ? setup.team1Name : setup.team2Name)
-      : (team1BatsFirst ? setup.team2Name : setup.team1Name);
+  String get battingTeamName => battingTeamIn(currentInnings);
 
-  String get bowlingTeamName => currentInnings.isOdd
-      ? (team1BatsFirst ? setup.team2Name : setup.team1Name)
-      : (team1BatsFirst ? setup.team1Name : setup.team2Name);
+  String get bowlingTeamName => bowlingTeamIn(currentInnings);
 
   int get target {
     if (setup.isTest) {
       if (currentInnings == 4) {
-        // Team B needs: (inn1 + inn3) − inn2 + 1
-        return innings1.totalRuns + (innings3?.totalRuns ?? 0) - innings2.totalRuns + 1;
+        final bat4IsT1 = isTeam1BattingIn(4);
+        final otherTotal = runsForTeam(!bat4IsT1);
+        final priorInnings =
+            followOnEnforced ? innings1.totalRuns : innings2.totalRuns;
+        return otherTotal - priorInnings + 1;
       }
       return 0;
     }

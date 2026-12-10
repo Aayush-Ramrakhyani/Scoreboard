@@ -38,22 +38,6 @@ class LiveSessionService {
   // ~300 bytes vs ~10-30KB for full matchState — propagates to viewers faster.
 
   static Map<String, dynamic> buildTick(MatchState ms) {
-    if (ms.matchOver) {
-      return {
-        'ci': ms.currentInnings,
-        'mo': true,
-        'mr': ms.matchResult,
-        't1': ms.setup.team1Name,
-        't2': ms.setup.team2Name,
-        'tbf': ms.team1BatsFirst,
-        'r': 0, 'w': 0, 'b': 0, 'tg': 0,
-        'bpi': ms.setup.ballsPerInnings,
-        'bl': <String>[],
-        'sx': {'n': '', 'r': 0, 'b': 0},
-        'nsx': {'n': '', 'r': 0, 'b': 0},
-        'bw': {'n': '', 'b': 0, 'r': 0, 'w': 0},
-      };
-    }
     final inn = ms.currentInningsObj;
     final striker = inn.striker;
     final nonStriker = inn.nonStriker;
@@ -62,13 +46,15 @@ class LiveSessionService {
       'r': inn.totalRuns,
       'w': inn.wickets,
       'b': inn.balls,
+      'ss': ms.setup.setSize,
       'bl': List<String>.from(inn.ballLog),
       'ci': ms.currentInnings,
-      'mo': false,
+      'mo': ms.matchOver,
       'mr': ms.matchResult,
       't1': ms.setup.team1Name,
       't2': ms.setup.team2Name,
       'tbf': ms.team1BatsFirst,
+      'foe': ms.followOnEnforced,
       'tg': ms.target,
       'bpi': ms.setup.ballsPerInnings,
       'sx': {'n': striker.name, 'r': striker.runsScored, 'b': striker.ballsFaced},

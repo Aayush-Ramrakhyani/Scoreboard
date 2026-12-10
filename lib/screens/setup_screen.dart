@@ -1,5 +1,8 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import '../models.dart';
+import '../theme/app_theme.dart';
+import '../widgets/tap_scale.dart';
 import 'squad_entry.dart' show showTeamPickerSheet;
 import 'toss_screen.dart';
 
@@ -53,6 +56,14 @@ class _SetupScreenState extends State<SetupScreen>
   @override
   void dispose() {
     _tabController.dispose();
+    _team1NameCtrl.dispose();
+    _team2NameCtrl.dispose();
+    for (final p in _team1) {
+      p.nameCtrl.dispose();
+    }
+    for (final p in _team2) {
+      p.nameCtrl.dispose();
+    }
     super.dispose();
   }
 
@@ -112,22 +123,46 @@ class _SetupScreenState extends State<SetupScreen>
       BuildContext ctx, TextEditingController nameCtrl, List<_PlayerSetup> squad) async {
     final team = await showTeamPickerSheet(ctx);
     if (team == null || !mounted) return;
+    final count = min(11, team.players.length);
     setState(() {
       nameCtrl.text = team.name;
-      while (squad.length < team.players.length) {
-        squad.add(_PlayerSetup('Player ${squad.length + 1}'));
-      }
-      while (squad.length > team.players.length) {
-        squad.last.nameCtrl.dispose();
-        squad.removeLast();
-      }
-      for (var i = 0; i < team.players.length; i++) {
+      for (var i = 0; i < count; i++) {
         final p = team.players[i];
         squad[i].nameCtrl.text = p.name;
         squad[i].isWicketKeeper = p.isWicketKeeper;
         squad[i].role = p.isWicketKeeper ? PlayerRole.batter : p.role;
         squad[i].bowlerType = p.bowlerType;
         squad[i].isCaptain = p.isCaptain;
+      }
+    });
+    if (team.players.length > 11 && mounted) {
+      _snack('Loaded first 11 players from ${team.name} for Quick Match');
+    }
+  }
+
+  void _autoAssignQuickRoles(List<_PlayerSetup> squad) {
+    setState(() {
+      if (!squad.any((p) => p.isCaptain)) squad.first.isCaptain = true;
+      var hasWk = squad.any((p) => p.isWicketKeeper);
+      for (int i = 0; i < squad.length; i++) {
+        final p = squad[i];
+        if (!hasWk && i == 1) {
+          p.isWicketKeeper = true;
+          p.role = PlayerRole.batter;
+          p.bowlerType = null;
+          hasWk = true;
+        } else if (!p.isWicketKeeper) {
+          if (i < 5) {
+            p.role = PlayerRole.batter;
+            p.bowlerType = null;
+          } else if (i < 7) {
+            p.role = PlayerRole.allRounder;
+            p.bowlerType ??= i.isEven ? BowlerType.fast : BowlerType.spin;
+          } else {
+            p.role = PlayerRole.bowler;
+            p.bowlerType ??= i == 7 ? BowlerType.spin : BowlerType.fast;
+          }
+        }
       }
     });
   }
@@ -169,7 +204,11 @@ class _SetupScreenState extends State<SetupScreen>
                       backgroundColor: accentColor,
                       child: Text('${i + 1}',
                           style: TextStyle(
-                              fontSize: 11, color: Theme.of(context).colorScheme.onSurface)),
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: accentColor.computeLuminance() > 0.5
+                                  ? Colors.black
+                                  : Colors.white)),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -443,8 +482,8 @@ class _SetupScreenState extends State<SetupScreen>
           borderRadius: BorderRadius.circular(5),
         ),
         child: Text(label,
-            style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface,
+            style: const TextStyle(
+                color: Colors.white,
                 fontSize: 9,
                 fontWeight: FontWeight.bold)),
       );
@@ -484,16 +523,16 @@ class _SetupScreenState extends State<SetupScreen>
 
   @override
   Widget build(BuildContext context) {
+    final cs = context.cs;
+    final cp = context.cp;
     return Scaffold(
       appBar: AppBar(
-        title: Text('Cricket Scoreboard Setup',
-            style:
-                TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold)),
+        title: const Text('Quick Match Setup'),
         bottom: TabBar(
           controller: _tabController,
-          labelColor: Theme.of(context).colorScheme.primary,
-          unselectedLabelColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
-          indicatorColor: Theme.of(context).colorScheme.primary,
+          labelColor: cs.onSurface,
+          unselectedLabelColor: cs.onSurface.withValues(alpha: 0.5),
+          indicatorColor: cp.accent,
           tabs: const [
             Tab(text: 'Match Info'),
             Tab(text: 'Team 1 Players'),
@@ -509,86 +548,92 @@ class _SetupScreenState extends State<SetupScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 16),
+                const SizedBox(height: 8),
                 _infoCard(),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
                 _field(_team1NameCtrl, 'Team 1 Name', Icons.groups),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 _field(_team2NameCtrl, 'Team 2 Name', Icons.groups_2),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
                 _formatPicker(),
-                const SizedBox(height: 32),
-                ElevatedButton(
-                  onPressed: _startMatch,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    foregroundColor: Theme.of(context).colorScheme.onSurface,
-                    padding: const EdgeInsets.symmetric(vertical: 18),
-                    textStyle: const TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.bold),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+                const SizedBox(height: 28),
+                TapScale(
+                  onTap: _startMatch,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: _startMatch,
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        textStyle: const TextStyle(
+                            fontSize: 17, fontWeight: FontWeight.bold),
+                      ),
+                      child: const Text('Start Match'),
+                    ),
                   ),
-                  child: const Text('Start Match'),
                 ),
               ],
             ),
           ),
           Column(children: [
-            _teamHeader(_team1NameCtrl, Theme.of(context).colorScheme.primary, _team1),
-            Expanded(
-                child:
-                    _buildPlayerList(_team1, Theme.of(context).colorScheme.primary)),
+            _teamHeader(_team1NameCtrl, cp.accent, _team1),
+            Expanded(child: _buildPlayerList(_team1, cp.accent)),
           ]),
           Column(children: [
-            _teamHeader(_team2NameCtrl, Colors.blue.shade700, _team2),
-            Expanded(
-                child:
-                    _buildPlayerList(_team2, Colors.blue.shade700)),
+            _teamHeader(_team2NameCtrl, cp.four, _team2),
+            Expanded(child: _buildPlayerList(_team2, cp.four)),
           ]),
         ],
       ),
     );
   }
 
-  Widget _infoCard() => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Theme.of(context).colorScheme.outline),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              Icon(Icons.sports_cricket,
-                  color: Theme.of(context).colorScheme.primary, size: 26),
-              SizedBox(width: 10),
-              Text('Match Setup',
-                  style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15)),
-            ]),
-            SizedBox(height: 8),
-            Text(
-              '• Each player has a Playing Role (Batter / Bowler / All-Rounder)\n'
-              '• Bowler & All-Rounder must pick Fast or Spin\n'
-              '• Wicket Keeper designation forces Batter role\n'
-              '• Only one WK and one Captain per team',
-              style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6), fontSize: 13, height: 1.6),
-            ),
-          ],
-        ),
-      );
+  Widget _infoCard() {
+    final cs = context.cs;
+    final cp = context.cp;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cp.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(Icons.sports_cricket, color: cp.accent, size: 22),
+            const SizedBox(width: 10),
+            Text('Match Setup',
+                style: TextStyle(
+                    color: cs.onSurface,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15)),
+          ]),
+          const SizedBox(height: 8),
+          Text(
+            '• Each player has a Playing Role (Batter / Bowler / All-Rounder)\n'
+            '• Bowler & All-Rounder must pick Fast or Spin\n'
+            '• Wicket Keeper designation forces Batter role\n'
+            '• Only one WK and one Captain per team',
+            style: TextStyle(
+                color: cs.onSurface.withValues(alpha: 0.65),
+                fontSize: 12.5,
+                height: 1.55),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _formatPicker() {
+    final cs = context.cs;
+    final cp = context.cp;
     const formats = [
       (MatchFormat.t10, 'T10', '10 overs'),
       (MatchFormat.t20, 'T20', '20 overs'),
       (MatchFormat.odi, 'ODI', '50 overs'),
+      (MatchFormat.hundred, 'The Hundred', '100 balls'),
       (MatchFormat.test, 'Test', '2 innings each'),
     ];
     return Column(
@@ -596,107 +641,122 @@ class _SetupScreenState extends State<SetupScreen>
       children: [
         Text('MATCH FORMAT',
             style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
+                color: cs.onSurface.withValues(alpha: 0.55),
                 fontSize: 10,
                 fontWeight: FontWeight.bold,
                 letterSpacing: 1.5)),
         const SizedBox(height: 10),
         ...formats.map((f) {
           final sel = _format == f.$1;
-          return GestureDetector(
+          return TapScale(
             onTap: () => setState(() => _format = f.$1),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
+              duration: const Duration(milliseconds: 160),
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
-                color: sel
-                    ? Theme.of(context).colorScheme.surface
-                    : Theme.of(context).colorScheme.surface,
+                color: sel ? cp.accentSoft : cs.surface,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                    color: sel ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)),
+                  color: sel ? cp.accent : cp.cardBorder,
+                  width: sel ? 1.6 : 1,
+                ),
               ),
               child: Row(children: [
                 Icon(
                     sel ? Icons.radio_button_checked : Icons.radio_button_off,
-                    color: sel ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
+                    color: sel
+                        ? cp.accent
+                        : cs.onSurface.withValues(alpha: 0.38),
                     size: 20),
                 const SizedBox(width: 12),
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(f.$2,
                       style: TextStyle(
-                          color: sel ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                          color: cs.onSurface,
                           fontWeight:
-                              sel ? FontWeight.bold : FontWeight.normal,
+                              sel ? FontWeight.bold : FontWeight.w500,
                           fontSize: 14)),
                   Text(f.$3,
                       style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38), fontSize: 11)),
+                          color: cs.onSurface.withValues(alpha: 0.5),
+                          fontSize: 11)),
                 ]),
               ]),
             ),
           );
         }),
-        if (_format == MatchFormat.test) ...[
-          const SizedBox(height: 8),
-          Text('NUMBER OF DAYS',
-              style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.5)),
-          const SizedBox(height: 8),
-          Row(children: [3, 4, 5].map((d) {
-            final sel = _days == d;
-            return Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: GestureDetector(
-                onTap: () => setState(() => _days = d),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: sel ? Theme.of(context).colorScheme.surface : Theme.of(context).colorScheme.surface,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                        color: sel ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)),
-                  ),
-                  child: Text('$d days',
-                      style: TextStyle(
-                          color: sel ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                          fontWeight:
-                              sel ? FontWeight.bold : FontWeight.normal)),
-                ),
-              ),
-            );
-          }).toList()),
-        ],
+        AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          child: _format == MatchFormat.test
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 8),
+                    Text('NUMBER OF DAYS',
+                        style: TextStyle(
+                            color: cs.onSurface.withValues(alpha: 0.55),
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.5)),
+                    const SizedBox(height: 8),
+                    Row(
+                        children: [3, 4, 5].map((d) {
+                      final sel = _days == d;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 10),
+                        child: GestureDetector(
+                          onTap: () => setState(() => _days = d),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 150),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 20, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: sel ? cp.accentSoft : cs.surface,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                  color: sel ? cp.accent : cp.cardBorder),
+                            ),
+                            child: Text('$d days',
+                                style: TextStyle(
+                                    color: cs.onSurface,
+                                    fontWeight: sel
+                                        ? FontWeight.bold
+                                        : FontWeight.normal)),
+                          ),
+                        ),
+                      );
+                    }).toList()),
+                  ],
+                )
+              : const SizedBox.shrink(),
+        ),
       ],
     );
   }
 
   Widget _field(TextEditingController ctrl, String label, IconData icon,
       {bool numeric = false}) {
+    final cs = context.cs;
+    final cp = context.cp;
     return TextField(
       controller: ctrl,
       keyboardType: numeric ? TextInputType.number : TextInputType.text,
-      style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+      style: TextStyle(color: cs.onSurface),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: TextStyle(color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6)),
-        prefixIcon: Icon(icon, color: Theme.of(context).colorScheme.primary),
+        labelStyle: TextStyle(color: cs.onSurface.withValues(alpha: 0.6)),
+        prefixIcon: Icon(icon, color: cp.accent),
         enabledBorder: OutlineInputBorder(
-          borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
+          borderSide: BorderSide(color: cp.cardBorder),
           borderRadius: BorderRadius.circular(10),
         ),
         focusedBorder: OutlineInputBorder(
-          borderSide:
-              BorderSide(color: Theme.of(context).colorScheme.primary, width: 2),
+          borderSide: BorderSide(color: cp.accent, width: 2),
           borderRadius: BorderRadius.circular(10),
         ),
         filled: true,
-        fillColor: Theme.of(context).colorScheme.surface,
+        fillColor: cs.surface,
       ),
     );
   }
@@ -707,18 +767,30 @@ class _SetupScreenState extends State<SetupScreen>
         builder: (ctx, __, ___) => Container(
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-          color: color.withValues(alpha: 0.3),
+          color: color.withValues(alpha: 0.14),
           child: Row(children: [
             Expanded(
               child: Text(
                 ctrl.text.isEmpty ? 'Team' : ctrl.text,
                 style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold, fontSize: 16),
+                    color: context.cs.onSurface,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16),
               ),
             ),
             TextButton.icon(
               style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                foregroundColor: context.cp.accent,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: const Icon(Icons.auto_fix_high, size: 15),
+              label: const Text('Balance', style: TextStyle(fontSize: 12)),
+              onPressed: () => _autoAssignQuickRoles(squad),
+            ),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: context.cs.onSurface.withValues(alpha: 0.75),
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),

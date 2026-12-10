@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 import 'login_screen.dart';
 import 'mode_select_screen.dart';
 
@@ -42,6 +43,7 @@ class _SplashScreenState extends State<SplashScreen>
   // Exit
   late final Animation<double> _exitOpacity;
   late final Animation<double> _exitScale;
+  bool _navigated = false;
 
   @override
   void initState() {
@@ -114,18 +116,32 @@ class _SplashScreenState extends State<SplashScreen>
 
   Future<void> _runSequence() async {
     await Future.delayed(const Duration(milliseconds: 180));
-    await _iconCtrl.forward();           // icon drops (900ms)
-    _textCtrl.forward();                 // text reveals overlap with hold
-    await Future.delayed(const Duration(milliseconds: 1350));
-    await _exitCtrl.forward();           // exit fade (700ms)
-    if (!mounted) return;
-    final isLoggedIn = FirebaseAuth.instance.currentUser != null;
+    if (!mounted || _navigated) return;
+    await _iconCtrl.forward();
+    if (!mounted || _navigated) return;
+    _textCtrl.forward();
+    await Future.delayed(const Duration(milliseconds: 1200));
+    if (!mounted || _navigated) return;
+    await _exitCtrl.forward();
+    _goNext();
+  }
+
+  void _goNext() {
+    if (!mounted || _navigated) return;
+    _navigated = true;
+    User? currentUser;
+    try {
+      currentUser = FirebaseAuth.instance.currentUser;
+    } catch (_) {
+      currentUser = null;
+    }
+    final isLoggedIn = currentUser != null;
     Navigator.pushReplacement(
       context,
       PageRouteBuilder(
         pageBuilder: (_, __, ___) =>
             isLoggedIn ? const ModeSelectScreen() : const LoginScreen(),
-        transitionDuration: const Duration(milliseconds: 550),
+        transitionDuration: const Duration(milliseconds: 500),
         transitionsBuilder: (_, anim, __, child) => FadeTransition(
           opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
           child: child,
@@ -145,263 +161,256 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    final cs = context.cs;
+    final cp = context.cp;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = cs.onSurface;
     return Scaffold(
-      backgroundColor: Colors.black,
-      body: AnimatedBuilder(
-        animation: Listenable.merge(
-            [_iconCtrl, _textCtrl, _pulseCtrl, _exitCtrl]),
-        builder: (_, __) {
-          return Opacity(
-            opacity: _exitOpacity.value.clamp(0.0, 1.0),
-            child: Transform.scale(
-              scale: _exitScale.value,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // ── Background radial gradient
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: Alignment(0, -0.15),
-                        radius: 1.15,
-                        colors: [Color(0xFF1A1A1A), Colors.black],
-                        stops: [0.0, 1.0],
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _goNext,
+        child: AnimatedBuilder(
+          animation: Listenable.merge(
+              [_iconCtrl, _textCtrl, _pulseCtrl, _exitCtrl]),
+          builder: (_, __) {
+            return Opacity(
+              opacity: _exitOpacity.value.clamp(0.0, 1.0),
+              child: Transform.scale(
+                scale: _exitScale.value,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: const Alignment(0, -0.15),
+                          radius: 1.15,
+                          colors: isDark
+                              ? [const Color(0xFF171A20), const Color(0xFF0A0B0E)]
+                              : [Colors.white, const Color(0xFFEAF0F6)],
+                          stops: const [0.0, 1.0],
+                        ),
                       ),
                     ),
-                  ),
-
-                  // ── Subtle concentric ring decoration
-                  CustomPaint(painter: _RingsPainter()),
-
-                  // ── Main content
-                  Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Icon + pulse ring
-                        SizedBox(
-                          width: 180,
-                          height: 180,
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              // Outer pulse ring
-                              Transform.scale(
-                                scale: _pulseScale.value,
-                                child: Container(
-                                  width: 150,
-                                  height: 150,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: Colors.white.withValues(alpha:
-                                          _pulseOpacity.value),
-                                      width: 2,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              // Second pulse ring (phase-shifted)
-                              Transform.scale(
-                                scale: 1.0 +
-                                    (_pulseScale.value - 1.0) * 0.6,
-                                child: Container(
-                                  width: 150,
-                                  height: 150,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: Colors.white.withValues(alpha:
-                                          _pulseOpacity.value * 0.5),
-                                      width: 1,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              // Glow halo
-                              Opacity(
-                                opacity: _glowOpacity.value,
-                                child: Container(
-                                  width: 130,
-                                  height: 130,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.white
-                                            .withValues(alpha:0.35),
-                                        blurRadius: 48,
-                                        spreadRadius: 12,
+                    CustomPaint(painter: _RingsPainter(color: cp.accent)),
+                    Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 180,
+                            height: 180,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Transform.scale(
+                                  scale: _pulseScale.value,
+                                  child: Container(
+                                    width: 150,
+                                    height: 150,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: cp.accent.withValues(
+                                            alpha: _pulseOpacity.value),
+                                        width: 2,
                                       ),
-                                    ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                              // The cricket icon — drops in with bounce
-                              Transform.translate(
-                                offset: Offset(0, _iconY.value),
-                                child: Opacity(
-                                  opacity:
-                                      _iconOpacity.value.clamp(0.0, 1.0),
-                                  child: Transform.scale(
-                                    scale: _iconScale.value,
-                                    child: Container(
-                                      width: 118,
-                                      height: 118,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        gradient: LinearGradient(
-                                          begin: Alignment.topLeft,
-                                          end: Alignment.bottomRight,
-                                          colors: [
-                                            Colors.grey.shade700,
-                                            Colors.grey.shade900,
+                                Transform.scale(
+                                  scale: 1.0 + (_pulseScale.value - 1.0) * 0.6,
+                                  child: Container(
+                                    width: 150,
+                                    height: 150,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: cp.accent.withValues(
+                                            alpha: _pulseOpacity.value * 0.5),
+                                        width: 1,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Opacity(
+                                  opacity: _glowOpacity.value,
+                                  child: Container(
+                                    width: 130,
+                                    height: 130,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: cp.accent
+                                              .withValues(alpha: 0.28),
+                                          blurRadius: 48,
+                                          spreadRadius: 12,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                Transform.translate(
+                                  offset: Offset(0, _iconY.value),
+                                  child: Opacity(
+                                    opacity:
+                                        _iconOpacity.value.clamp(0.0, 1.0),
+                                    child: Transform.scale(
+                                      scale: _iconScale.value,
+                                      child: Container(
+                                        width: 118,
+                                        height: 118,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                            colors: isDark
+                                                ? [
+                                                    const Color(0xFF272B33),
+                                                    const Color(0xFF14161A),
+                                                  ]
+                                                : [
+                                                    const Color(0xFF1F2937),
+                                                    const Color(0xFF111827),
+                                                  ],
+                                          ),
+                                          border: Border.all(
+                                            color: cp.accent
+                                                .withValues(alpha: 0.65),
+                                            width: 1.8,
+                                          ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: cp.accent
+                                                  .withValues(alpha: 0.4),
+                                              blurRadius: 28,
+                                              spreadRadius: 3,
+                                            ),
                                           ],
                                         ),
-                                        border: Border.all(
-                                          color: Colors.white
-                                              .withValues(alpha:0.6),
-                                          width: 1.5,
+                                        child: const Icon(
+                                          Icons.sports_cricket,
+                                          size: 62,
+                                          color: Colors.white,
                                         ),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Colors.green
-                                                .withValues(alpha:0.6),
-                                            blurRadius: 28,
-                                            spreadRadius: 3,
-                                          ),
-                                        ],
-                                      ),
-                                      child: const Icon(
-                                        Icons.sports_cricket,
-                                        size: 62,
-                                        color: Colors.white,
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-
-                        const SizedBox(height: 38),
-
-                        // "CRICKET" — slides from left
-                        Transform.translate(
-                          offset: Offset(_titleX.value, 0),
-                          child: Opacity(
-                            opacity: _titleOpacity.value.clamp(0.0, 1.0),
-                            child: const Text(
-                              'CRICKET',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 56,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 15,
-                                height: 1.0,
+                          const SizedBox(height: 38),
+                          Transform.translate(
+                            offset: Offset(_titleX.value, 0),
+                            child: Opacity(
+                              opacity: _titleOpacity.value.clamp(0.0, 1.0),
+                              child: Text(
+                                'CRICKET',
+                                style: TextStyle(
+                                  color: fg,
+                                  fontSize: 56,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 15,
+                                  height: 1.0,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-
-                        const SizedBox(height: 10),
-
-                        // Animated wipe divider
-                        SizedBox(
-                          width: 270 * _dividerW.value,
-                          height: 1.5,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(colors: [
-                                Colors.white.withValues(alpha:0),
-                                Colors.white,
-                                Colors.white.withValues(alpha:0),
-                              ]),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            width: 270 * _dividerW.value,
+                            height: 1.5,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(colors: [
+                                  cp.accent.withValues(alpha: 0),
+                                  cp.accent,
+                                  cp.accent.withValues(alpha: 0),
+                                ]),
+                              ),
                             ),
                           ),
-                        ),
-
-                        const SizedBox(height: 10),
-
-                        // "SCOREBOARD" — slides from right
-                        Transform.translate(
-                          offset: Offset(_subtitleX.value, 0),
-                          child: Opacity(
-                            opacity: _subtitleOpacity.value.clamp(0.0, 1.0),
+                          const SizedBox(height: 10),
+                          Transform.translate(
+                            offset: Offset(_subtitleX.value, 0),
+                            child: Opacity(
+                              opacity: _subtitleOpacity.value.clamp(0.0, 1.0),
+                              child: Text(
+                                'SCOREBOARD',
+                                style: TextStyle(
+                                  color: fg.withValues(alpha: 0.9),
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 9,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 30),
+                          Opacity(
+                            opacity: _taglineOpacity.value.clamp(0.0, 1.0),
                             child: Text(
-                              'SCOREBOARD',
+                              'Your Digital Cricket Scorer',
                               style: TextStyle(
-                                color: Colors.white.withValues(alpha:0.9),
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 9,
+                                color: fg.withValues(alpha: 0.45),
+                                fontSize: 13,
+                                letterSpacing: 2,
                               ),
                             ),
                           ),
-                        ),
-
-                        const SizedBox(height: 30),
-
-                        // Tagline
-                        Opacity(
-                          opacity: _taglineOpacity.value.clamp(0.0, 1.0),
-                          child: const Text(
-                            'Your Digital Cricket Scorer',
-                            style: TextStyle(
-                              color: Colors.white38,
-                              fontSize: 13,
-                              letterSpacing: 2,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // ── Bottom pulsing dots
-                  Positioned(
-                    bottom: 54,
-                    left: 0,
-                    right: 0,
-                    child: Opacity(
-                      opacity: _taglineOpacity.value.clamp(0.0, 1.0),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: List.generate(3, (i) {
-                          final phase = (_pulseCtrl.value + i / 3.0) % 1.0;
-                          final bright =
-                              phase < 0.5 ? phase * 2.0 : (1.0 - phase) * 2.0;
-                          return Container(
-                            margin:
-                                const EdgeInsets.symmetric(horizontal: 5),
-                            width: 7,
-                            height: 7,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white
-                                  .withValues(alpha:0.2 + 0.8 * bright),
-                            ),
-                          );
-                        }),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                    Positioned(
+                      bottom: 54,
+                      left: 0,
+                      right: 0,
+                      child: Opacity(
+                        opacity: _taglineOpacity.value.clamp(0.0, 1.0),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: List.generate(3, (i) {
+                            final phase = (_pulseCtrl.value + i / 3.0) % 1.0;
+                            final bright = phase < 0.5
+                                ? phase * 2.0
+                                : (1.0 - phase) * 2.0;
+                            return Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 5),
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: cp.accent
+                                    .withValues(alpha: 0.25 + 0.75 * bright),
+                              ),
+                            );
+                          }),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
 }
 
 class _RingsPainter extends CustomPainter {
+  final Color color;
+  const _RingsPainter({required this.color});
+
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.green.withValues(alpha:0.05)
+      ..color = color.withValues(alpha: 0.06)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
     final cx = size.width / 2;
@@ -416,5 +425,5 @@ class _RingsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_) => false;
+  bool shouldRepaint(_RingsPainter old) => old.color != color;
 }

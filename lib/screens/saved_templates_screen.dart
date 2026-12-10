@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../saved_template.dart';
 import '../services/template_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/tap_scale.dart';
 import 'tournament_home_screen.dart';
 
 /// Lists saved match/series templates stored via [TemplateService]. Templates
@@ -101,7 +103,10 @@ class _SavedTemplatesScreenState extends State<SavedTemplatesScreen> {
                   padding: const EdgeInsets.all(14),
                   itemCount: _templates.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (_, i) => _card(_templates[i]),
+                  itemBuilder: (_, i) => StaggeredEntrance(
+                    index: i,
+                    child: _card(_templates[i]),
+                  ),
                 ),
     );
   }
@@ -197,13 +202,16 @@ class _SavedTemplatesScreenState extends State<SavedTemplatesScreen> {
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
             child: Row(children: [
               Expanded(
-                child: _actionBtn(
-                  icon: Icons.play_arrow_rounded,
-                  label: t.season == 0
-                      ? 'Start'
-                      : 'Start Season ${t.season + 1}',
-                  color: Theme.of(context).colorScheme.primary,
+                child: TapScale(
                   onTap: () => _startSeason(t),
+                  child: _actionBtn(
+                    icon: Icons.play_arrow_rounded,
+                    label: t.season == 0
+                        ? 'Start'
+                        : 'Start Season ${t.season + 1}',
+                    color: context.cp.accent,
+                    onTap: () => _startSeason(t),
+                  ),
                 ),
               ),
               const SizedBox(width: 6),
@@ -433,19 +441,19 @@ class _TemplateEditScreenState extends State<_TemplateEditScreen> {
         actions: [
           if (_saving)
             Padding(
-              padding: EdgeInsets.all(16),
+              padding: const EdgeInsets.all(16),
               child: SizedBox(
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(
-                      color: Theme.of(context).colorScheme.primary, strokeWidth: 2)),
+                      color: context.cp.accent, strokeWidth: 2)),
             )
           else
             TextButton(
               onPressed: _save,
               child: Text('Save',
                   style: TextStyle(
-                      color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold)),
+                      color: context.cp.accent, fontWeight: FontWeight.bold)),
             ),
         ],
       ),
@@ -702,8 +710,7 @@ class _SquadEditScreenState extends State<_SquadEditScreen> {
       floatingActionButton: _players.length < _maxPlayers
           ? FloatingActionButton.small(
               onPressed: _addPlayer,
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              child: Icon(Icons.add, color: Theme.of(context).colorScheme.onSurface),
+              child: const Icon(Icons.add),
             )
           : null,
       body: ReorderableListView.builder(
@@ -717,7 +724,7 @@ class _SquadEditScreenState extends State<_SquadEditScreen> {
         },
         itemBuilder: (_, idx) {
           final p = _players[idx];
-          return _playerTile(key: ValueKey(idx), idx: idx, p: p);
+          return _playerTile(key: ObjectKey(p), idx: idx, p: p);
         },
       ),
     );
@@ -769,11 +776,23 @@ class _SquadEditScreenState extends State<_SquadEditScreen> {
             const SizedBox(width: 5),
             _roleChip(p, PlayerRole.allRounder, 'AR'),
             const Spacer(),
-            _toggle('WK', p.isWicketKeeper,
-                () => setState(() => p.isWicketKeeper = !p.isWicketKeeper)),
+            _toggle('WK', p.isWicketKeeper, () => setState(() {
+                  p.isWicketKeeper = !p.isWicketKeeper;
+                  if (p.isWicketKeeper) {
+                    p.role = PlayerRole.batter;
+                    p.bowlerType = null;
+                  }
+                })),
             const SizedBox(width: 6),
-            _toggle('C', p.isCaptain,
-                () => setState(() => p.isCaptain = !p.isCaptain)),
+            _toggle('C', p.isCaptain, () => setState(() {
+                  final next = !p.isCaptain;
+                  if (next) {
+                    for (final other in _players) {
+                      other.isCaptain = false;
+                    }
+                  }
+                  p.isCaptain = next;
+                })),
           ]),
           if (p.role == PlayerRole.bowler || p.role == PlayerRole.allRounder)
             Padding(
@@ -800,18 +819,19 @@ class _SquadEditScreenState extends State<_SquadEditScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
           color: sel
-              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.2)
+              ? context.cp.accentSoft
               : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
           borderRadius: BorderRadius.circular(6),
           border: Border.all(
               color: sel
-                  ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.5)
+                  ? context.cp.accent
                   : Colors.transparent),
         ),
         child: Text(label,
             style: TextStyle(
-                color: sel ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
-                fontSize: 11)),
+                color: sel ? context.cp.accent : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55),
+                fontSize: 11,
+                fontWeight: sel ? FontWeight.bold : FontWeight.normal)),
       ),
     );
   }
@@ -824,18 +844,19 @@ class _SquadEditScreenState extends State<_SquadEditScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(
           color: sel
-              ? Colors.deepOrange.withValues(alpha: 0.2)
-              : Colors.white.withValues(alpha: 0.04),
+              ? context.cp.wide.withValues(alpha: 0.18)
+              : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
           borderRadius: BorderRadius.circular(5),
           border: Border.all(
               color: sel
-                  ? Colors.deepOrange.withValues(alpha: 0.5)
+                  ? context.cp.wide
                   : Colors.transparent),
         ),
         child: Text(label,
             style: TextStyle(
-                color: sel ? Colors.deepOrange.shade200 : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
-                fontSize: 10)),
+                color: sel ? context.cp.wide : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55),
+                fontSize: 10,
+                fontWeight: sel ? FontWeight.bold : FontWeight.normal)),
       ),
     );
   }
@@ -847,18 +868,19 @@ class _SquadEditScreenState extends State<_SquadEditScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
           decoration: BoxDecoration(
             color: active
-                ? Colors.amber.withValues(alpha: 0.2)
-                : Colors.white.withValues(alpha: 0.04),
+                ? context.cp.goldSoft
+                : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(5),
             border: Border.all(
                 color: active
-                    ? Colors.amber.withValues(alpha: 0.5)
+                    ? context.cp.gold
                     : Colors.transparent),
           ),
           child: Text(label,
               style: TextStyle(
-                  color: active ? Colors.amber : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
-                  fontSize: 11)),
+                  color: active ? context.cp.gold : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55),
+                  fontSize: 11,
+                  fontWeight: active ? FontWeight.bold : FontWeight.normal)),
         ),
       );
 }

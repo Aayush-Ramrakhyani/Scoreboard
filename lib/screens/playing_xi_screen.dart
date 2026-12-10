@@ -1,7 +1,10 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models.dart';
 import '../tournament_models.dart';
+import '../theme/app_theme.dart';
+import '../widgets/tap_scale.dart';
 import 'toss_screen.dart';
 
 /// Lets each team pick their 11 players from a registered squad before a
@@ -261,7 +264,7 @@ class _PlayingXIScreenState extends State<PlayingXIScreen>
           Text(name),
           if (done) ...[
             const SizedBox(width: 5),
-            Icon(Icons.check_circle, size: 13, color: Theme.of(context).colorScheme.primary),
+            Icon(Icons.check_circle, size: 13, color: context.cp.accent),
           ],
         ]),
       );
@@ -281,21 +284,43 @@ class _PlayingXIScreenState extends State<PlayingXIScreen>
     final canSwap = selXIPos >= 0 && selBench >= 0;
     final hasAny = selXIPos >= 0 || selBench >= 0;
     final animThisTab = _isAnimating && _animTabIdx == tabIdx;
+    final cp = context.cp;
+    final cs = context.cs;
+    final bats = xi.where((i) => team.players[i].role == PlayerRole.batter).length;
+    final ars = xi.where((i) => team.players[i].role == PlayerRole.allRounder).length;
+    final bowls = xi.where((i) => team.players[i].role == PlayerRole.bowler).length;
 
     return Column(children: [
-      // Team banner
+      // Team banner + role balance
       Container(
         margin: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-        padding: const EdgeInsets.symmetric(vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
+          color: cs.surface,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+          border: Border.all(color: cp.cardBorder),
         ),
-        child: Center(
-          child: Text(team.name,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                team.name,
+                style: TextStyle(
+                  color: cs.onSurface,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            Text(
+              '$bats Bat · $ars AR · $bowls Bowl',
               style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface, fontSize: 15, fontWeight: FontWeight.bold)),
+                color: cs.onSurface.withValues(alpha: 0.58),
+                fontSize: 11,
+                fontFeatures: kTabularNumbers,
+              ),
+            ),
+          ],
         ),
       ),
 
@@ -307,7 +332,7 @@ class _PlayingXIScreenState extends State<PlayingXIScreen>
             child: Center(
               child: Text('PLAYING XI (${xi.length}/11)',
                   style: TextStyle(
-                      color: Theme.of(context).colorScheme.primary,
+                      color: cp.accent,
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 0.8)),
@@ -318,7 +343,7 @@ class _PlayingXIScreenState extends State<PlayingXIScreen>
             child: Center(
               child: Text('BENCH (${benchList.length})',
                   style: TextStyle(
-                      color: Colors.orange.shade300,
+                      color: cp.wide,
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 0.8)),
@@ -384,7 +409,7 @@ class _PlayingXIScreenState extends State<PlayingXIScreen>
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.green.withOpacity(0.25)),
+        border: Border.all(color: context.cp.accent.withValues(alpha: 0.3)),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
@@ -397,7 +422,6 @@ class _PlayingXIScreenState extends State<PlayingXIScreen>
             final sqIdx = xi[pos];
             final p = team.players[sqIdx];
             final selected = selXIPos == pos;
-            // Hide during animation so flying tile takes its place
             final hideForAnim = animThisTab && _animXIPos == pos;
             final isCap = cap == sqIdx;
             final isWk = wk == sqIdx;
@@ -419,7 +443,7 @@ class _PlayingXIScreenState extends State<PlayingXIScreen>
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 140),
                     color: selected
-                        ? Colors.amber.withOpacity(0.15)
+                        ? context.cp.goldSoft
                         : Colors.transparent,
                     padding: const EdgeInsets.symmetric(
                         horizontal: 8, vertical: 7),
@@ -521,7 +545,7 @@ class _PlayingXIScreenState extends State<PlayingXIScreen>
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.orange.withOpacity(0.25)),
+        border: Border.all(color: context.cp.wide.withValues(alpha: 0.3)),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
@@ -553,7 +577,7 @@ class _PlayingXIScreenState extends State<PlayingXIScreen>
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 140),
                     color: selected
-                        ? Colors.orange.withOpacity(0.15)
+                        ? context.cp.wide.withValues(alpha: 0.14)
                         : Colors.transparent,
                     padding: const EdgeInsets.symmetric(
                         horizontal: 8, vertical: 7),
@@ -601,9 +625,9 @@ class _PlayingXIScreenState extends State<PlayingXIScreen>
                                   color: const Color(0xFF1565C0),
                                   borderRadius: BorderRadius.circular(3),
                                 ),
-                                child: Text('WK',
+                                child: const Text('WK',
                                     style: TextStyle(
-                                        color: Theme.of(context).colorScheme.onSurface,
+                                        color: Colors.white,
                                         fontSize: 8,
                                         fontWeight: FontWeight.bold)),
                               ),
@@ -640,8 +664,8 @@ class _PlayingXIScreenState extends State<PlayingXIScreen>
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
         decoration: BoxDecoration(color: col!, borderRadius: BorderRadius.circular(3)),
         child: Text(lbl,
-            style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface, fontSize: 8, fontWeight: FontWeight.bold)),
+            style: const TextStyle(
+                color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold)),
       ),
       const SizedBox(width: 2),
     ];
@@ -686,21 +710,21 @@ class _PlayingXIScreenState extends State<PlayingXIScreen>
               wkOk: _wk2Ok, capOk: _cap2Ok),
         ]),
         const SizedBox(height: 10),
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton(
-            onPressed: _canConfirm ? _confirm : null,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              disabledBackgroundColor: Theme.of(context).colorScheme.outlineVariant,
-              foregroundColor: Theme.of(context).colorScheme.onSurface,
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              textStyle:
-                  const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
+        TapScale(
+          onTap: _canConfirm ? _confirm : null,
+          child: SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _canConfirm ? _confirm : null,
+              style: ElevatedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                textStyle:
+                    const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+              child: Text(label),
             ),
-            child: Text(label),
           ),
         ),
       ]),
@@ -732,13 +756,13 @@ class _FlyingSwap extends StatelessWidget {
       animation: ctrl,
       builder: (_, __) {
         final t = Curves.easeInOutCubic.transform(ctrl.value);
-        // Slight scale bump at mid-flight for a "jumping" feel
-        final scale = 1.0 + 0.10 * sin(t * pi);
+        final scale = 1.0 + 0.12 * sin(t * pi);
+        final arcOffset = 24.0 * sin(t * pi);
 
-        // XI tile travels right → bench position
-        final xiPos = Offset.lerp(xiRect.topLeft, benchRect.topLeft, t)!;
-        // Bench tile travels left → XI position
-        final bPos = Offset.lerp(benchRect.topLeft, xiRect.topLeft, t)!;
+        final xiPos = Offset.lerp(xiRect.topLeft, benchRect.topLeft, t)! -
+            Offset(0, arcOffset);
+        final bPos = Offset.lerp(benchRect.topLeft, xiRect.topLeft, t)! +
+            Offset(0, arcOffset);
 
         return Stack(children: [
           // Absorb touches during animation
@@ -784,14 +808,14 @@ class _FlyTile extends StatelessWidget {
       color: color,
       borderRadius: BorderRadius.circular(8),
       elevation: 14,
-      shadowColor: color.withOpacity(0.6),
+      shadowColor: color.withValues(alpha: 0.6),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Align(
           alignment: Alignment.centerLeft,
           child: Text(name,
-              style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
+              style: const TextStyle(
+                  color: Colors.white,
                   fontSize: 11,
                   fontWeight: FontWeight.bold),
               maxLines: 1,
@@ -813,8 +837,15 @@ class _SwapButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = context.cs;
+    final cp = context.cp;
     return GestureDetector(
-      onTap: canSwap ? onTap : null,
+      onTap: canSwap
+          ? () {
+              HapticFeedback.mediumImpact();
+              onTap();
+            }
+          : null,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         width: 34,
@@ -822,35 +853,35 @@ class _SwapButton extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: canSwap
-              ? Theme.of(context).colorScheme.primary
+              ? cp.accent
               : hasAny
-                  ? Colors.amber.withOpacity(0.25)
-                  : Theme.of(context).colorScheme.surface,
+                  ? cp.goldSoft
+                  : cs.surface,
           border: Border.all(
             color: canSwap
-                ? Theme.of(context).colorScheme.primary
+                ? cp.accent
                 : hasAny
-                    ? Colors.amber.withOpacity(0.6)
-                    : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24),
+                    ? cp.gold
+                    : cs.onSurface.withValues(alpha: 0.24),
             width: 1.5,
           ),
           boxShadow: canSwap
               ? [
                   BoxShadow(
-                      color: Theme.of(context).colorScheme.primary.withOpacity(0.35),
+                      color: cp.accent.withValues(alpha: 0.35),
                       blurRadius: 10,
                       spreadRadius: 2)
                 ]
               : null,
         ),
         child: Icon(
-          Icons.swap_vert,
+          Icons.swap_horiz,
           size: 16,
           color: canSwap
               ? Colors.white
               : hasAny
-                  ? Colors.amber
-                  : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24),
+                  ? cp.gold
+                  : cs.onSurface.withValues(alpha: 0.24),
         ),
       ),
     );
@@ -872,15 +903,17 @@ class _StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = context.cs;
+    final cp = context.cp;
     final done = count == 11;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(done ? Icons.check_circle : Icons.people_outline,
-            color: done ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38), size: 13),
+            color: done ? cp.accent : cs.onSurface.withValues(alpha: 0.38), size: 13),
         const SizedBox(width: 4),
         Text('$name: $count/11',
             style: TextStyle(
-                color: done ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
+                color: done ? cp.accent : cs.onSurface.withValues(alpha: 0.54),
                 fontSize: 11,
                 fontWeight: done ? FontWeight.bold : FontWeight.normal)),
       ]),
@@ -888,23 +921,23 @@ class _StatusChip extends StatelessWidget {
         const SizedBox(height: 2),
         Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.sports_cricket,
-              color: wkOk ? const Color(0xFF1565C0) : Colors.redAccent,
+              color: wkOk ? cp.four : cp.negative,
               size: 12),
           const SizedBox(width: 3),
           Text(wkOk ? 'WK set' : 'No WK',
               style: TextStyle(
-                  color: wkOk ? const Color(0xFF90CAF9) : Colors.redAccent,
+                  color: wkOk ? cp.four : cp.negative,
                   fontSize: 10)),
         ]),
         const SizedBox(height: 2),
         Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(capOk ? Icons.star : Icons.star_border,
-              color: capOk ? Color(0xFFF9A825) : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
+              color: capOk ? cp.gold : cs.onSurface.withValues(alpha: 0.38),
               size: 12),
           const SizedBox(width: 3),
           Text(capOk ? 'Captain set' : 'No captain',
               style: TextStyle(
-                  color: capOk ? Color(0xFFF9A825) : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
+                  color: capOk ? cp.gold : cs.onSurface.withValues(alpha: 0.38),
                   fontSize: 10)),
         ]),
       ],

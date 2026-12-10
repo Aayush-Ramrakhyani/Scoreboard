@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models.dart';
 import '../services/firebase_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/tap_scale.dart';
 import 'squad_entry.dart';
 
 // ── My Teams list ─────────────────────────────────────────────────────────────
@@ -45,14 +47,15 @@ class MyTeamsScreen extends StatelessWidget {
             padding: const EdgeInsets.all(14),
             itemCount: teams.length,
             separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (_, i) => _teamCard(context, teams[i]),
+            itemBuilder: (_, i) => StaggeredEntrance(
+              index: i,
+              child: _teamCard(context, teams[i]),
+            ),
           );
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openEditor(context, null),
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        foregroundColor: Theme.of(context).colorScheme.onSurface,
         icon: const Icon(Icons.group_add),
         label: const Text('New Team'),
       ),
@@ -104,20 +107,20 @@ class MyTeamsScreen extends StatelessWidget {
                             color: Theme.of(context).colorScheme.onSurface,
                             fontSize: 16,
                             fontWeight: FontWeight.bold)),
-                    if (captain.isNotEmpty)
+            if (captain.isNotEmpty)
                       Text('Captain: $captain',
-                          style: const TextStyle(
-                              color: Colors.amber, fontSize: 11)),
+                          style: TextStyle(
+                              color: context.cp.gold, fontSize: 11, fontWeight: FontWeight.w600)),
                   ]),
             ),
             IconButton(
               icon: Icon(Icons.edit_outlined,
-                  color: Theme.of(context).colorScheme.primary, size: 20),
+                  color: context.cp.accent, size: 20),
               onPressed: () => _openEditor(context, team),
             ),
             IconButton(
-              icon: const Icon(Icons.delete_outline,
-                  color: Colors.redAccent, size: 20),
+              icon: Icon(Icons.delete_outline,
+                  color: context.cp.negative, size: 20),
               onPressed: () => _confirmDelete(context, team),
             ),
           ]),
@@ -126,28 +129,29 @@ class MyTeamsScreen extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
           child: Wrap(spacing: 6, runSpacing: 6, children: [
-            _chip('${team.players.length} players', Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)),
-            if (batters > 0) _chip('$batters Bat', const Color(0xFF388E3C)),
-            if (wks > 0) _chip('$wks WK', const Color(0xFF1565C0)),
+            _chip(context, '${team.players.length} players',
+                context.cs.onSurface.withValues(alpha: 0.65)),
+            if (batters > 0) _chip(context, '$batters Bat', const Color(0xFF2E7D32)),
+            if (wks > 0) _chip(context, '$wks WK', const Color(0xFF1565C0)),
             if (arounders > 0)
-              _chip('$arounders AR', const Color(0xFF6A1B9A)),
-            if (bowlers > 0) _chip('$bowlers Bowl', const Color(0xFFBF360C)),
+              _chip(context, '$arounders AR', const Color(0xFF6A1B9A)),
+            if (bowlers > 0) _chip(context, '$bowlers Bowl', const Color(0xFFBF360C)),
           ]),
         ),
       ]),
     );
   }
 
-  Widget _chip(String label, Color color) => Container(
+  Widget _chip(BuildContext context, String label, Color color) => Container(
         padding:
             const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.28),
+          color: color.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color.withValues(alpha: 0.5)),
+          border: Border.all(color: color.withValues(alpha: 0.45)),
         ),
         child: Text(label,
-            style: TextStyle(color: color, fontSize: 11)),
+            style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
       );
 
   void _openEditor(BuildContext context, SavedTeam? team) =>
@@ -325,7 +329,7 @@ class _TeamEditorScreenState extends State<TeamEditorScreen> {
         Expanded(
           child: SquadEntryWidget(
             players: _players,
-            accentColor: Theme.of(context).colorScheme.primary,
+            accentColor: context.cp.accent,
             onAddPlayer: _players.length < 21
                 ? () => setState(() => _players
                     .add(PlayerSetupData('Player ${_players.length + 1}')))
@@ -363,14 +367,14 @@ class _TeamEditorScreenState extends State<TeamEditorScreen> {
         padding:
             const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: sel ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.outlineVariant,
+          color: sel ? context.cp.accent : Theme.of(context).colorScheme.outlineVariant,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-              color: sel ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)),
+              color: sel ? context.cp.accent : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.24)),
         ),
         child: Text('$n',
             style: TextStyle(
-                color: sel ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.54),
+                color: sel ? Colors.white : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65),
                 fontWeight: sel ? FontWeight.bold : FontWeight.normal,
                 fontSize: 13)),
       ),

@@ -8,6 +8,7 @@ import '../database/history_database.dart';
 import '../services/motm_service.dart';
 import '../services/live_session_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/cricket_3d.dart';
 import '../widgets/pulsing_dot.dart';
 import '../widgets/tap_scale.dart';
 import 'scorecard_screen.dart';
@@ -39,11 +40,21 @@ class _MatchScreenState extends State<MatchScreen>
 
   String? _liveCode;
   String? _milestoneMsg;
+  int? _milestoneValue;
+  String _milestonePlayer = '';
+  int _milestoneRuns = 0;
+  int? _haulWickets;
+  String _haulBowler = '';
+  int _haulRuns = 0;
+  String _haulOvers = '0.0';
+  String _haulFormatTag = '';
 
   late final AnimationController _flashCtrl;
   late final Animation<double> _flashScale;
   late final Animation<double> _flashOpacity;
   late final AnimationController _shakeCtrl;
+  late final AnimationController _milestoneCtrl;
+  late final AnimationController _bowlerHaulCtrl;
   String _flashLabel = '';
   Color _flashColor = Colors.white;
   bool _flashBurst = false;
@@ -53,7 +64,7 @@ class _MatchScreenState extends State<MatchScreen>
     super.initState();
     _ms = widget.state;
     _flashCtrl = AnimationController(
-      duration: const Duration(milliseconds: 1100),
+      duration: const Duration(milliseconds: 1350),
       vsync: this,
     );
     _flashScale = TweenSequence<double>([
@@ -79,6 +90,14 @@ class _MatchScreenState extends State<MatchScreen>
       duration: const Duration(milliseconds: 340),
       vsync: this,
     );
+    _milestoneCtrl = AnimationController(
+      duration: const Duration(milliseconds: 2200),
+      vsync: this,
+    );
+    _bowlerHaulCtrl = AnimationController(
+      duration: const Duration(milliseconds: 2300),
+      vsync: this,
+    );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.isResuming) {
@@ -93,6 +112,8 @@ class _MatchScreenState extends State<MatchScreen>
   void dispose() {
     _flashCtrl.dispose();
     _shakeCtrl.dispose();
+    _milestoneCtrl.dispose();
+    _bowlerHaulCtrl.dispose();
     super.dispose();
   }
 
@@ -110,6 +131,10 @@ class _MatchScreenState extends State<MatchScreen>
     setState(() {
       _ms = AppDatabase.matchStateFromJson(snap);
       _milestoneMsg = null;
+      _milestoneValue = null;
+      _milestoneCtrl.reset();
+      _haulWickets = null;
+      _bowlerHaulCtrl.reset();
     });
     _autoSave();
     ScaffoldMessenger.of(context)
@@ -244,8 +269,23 @@ class _MatchScreenState extends State<MatchScreen>
     _flashCtrl.forward(from: 0.0);
   }
 
-  void _showMilestone(String msg) {
-    setState(() => _milestoneMsg = msg);
+  void _showMilestone(
+    String msg, {
+    required int milestone,
+    required String playerName,
+    required int runs,
+  }) {
+    setState(() {
+      _milestoneMsg = msg;
+      _milestoneValue = milestone;
+      _milestonePlayer = playerName;
+      _milestoneRuns = runs;
+    });
+    _milestoneCtrl.forward(from: 0.0).then((_) {
+      if (mounted && _milestoneMsg == msg) {
+        setState(() => _milestoneValue = null);
+      }
+    });
     Future.delayed(const Duration(milliseconds: 2600), () {
       if (mounted && _milestoneMsg == msg) {
         setState(() => _milestoneMsg = null);
@@ -253,58 +293,207 @@ class _MatchScreenState extends State<MatchScreen>
     });
   }
 
+  int? get _bowlerHaulTarget => switch (ms.setup.format) {
+        MatchFormat.t20 => 3,
+        MatchFormat.odi => 4,
+        MatchFormat.test => 5,
+        _ => null,
+      };
+
+  String get _formatHaulTag => switch (ms.setup.format) {
+        MatchFormat.t20 => 'T20',
+        MatchFormat.odi => 'ODI',
+        MatchFormat.test => 'TEST',
+        _ => '',
+      };
+
+  bool _triggerBowlerHaulIfReached(Player bowler, int prevWickets) {
+    final target = _bowlerHaulTarget;
+    if (target == null) return false;
+    if (prevWickets < target && bowler.wicketsTaken >= target) {
+      final msg =
+          '$target-Wicket Haul! ${bowler.wicketsTaken}/${bowler.runsConceded} for ${bowler.name}';
+      _showBowlerHaul(
+        msg,
+        wickets: bowler.wicketsTaken,
+        bowlerName: bowler.name,
+        runsConceded: bowler.runsConceded,
+        overs: bowler.setsString(_setSize),
+        formatTag: _formatHaulTag,
+      );
+      return true;
+    }
+    return false;
+  }
+
+  void _showBowlerHaul(
+    String msg, {
+    required int wickets,
+    required String bowlerName,
+    required int runsConceded,
+    required String overs,
+    required String formatTag,
+  }) {
+    setState(() {
+      _milestoneMsg = msg;
+      _haulWickets = wickets;
+      _haulBowler = bowlerName;
+      _haulRuns = runsConceded;
+      _haulOvers = overs;
+      _haulFormatTag = formatTag;
+    });
+    _bowlerHaulCtrl.forward(from: 0.0).then((_) {
+      if (mounted && _milestoneMsg == msg) {
+        setState(() => _haulWickets = null);
+      }
+    });
+    Future.delayed(const Duration(milliseconds: 2700), () {
+      if (mounted && _milestoneMsg == msg) {
+        setState(() => _milestoneMsg = null);
+      }
+    });
+  }
+
   Widget _buildFlash() {
-    final isNumeric = _flashLabel == '6' || _flashLabel == '4';
+    final cp = context.cp;
+    final t = _flashCtrl.value;
+    final isSix = _flashLabel == '6';
+    final isFour = _flashLabel == '4';
+    final isNumeric = isSix || isFour;
     final isOut = _flashLabel == 'OUT!';
-    final fontSize = isNumeric ? 96.0 : isOut ? 64.0 : 44.0;
+    final fontSize = isNumeric ? 84.0 : isOut ? 52.0 : 38.0;
+    final tiltY = sin(t * pi) * 0.28 * (isFour ? -1.0 : 1.0);
+    final tiltX = (1.0 - t).clamp(0.0, 1.0) * -0.22;
+
     return SizedBox(
-      width: 260,
-      height: 220,
+      width: 320,
+      height: 270,
       child: Stack(
         alignment: Alignment.center,
+        clipBehavior: Clip.none,
         children: [
+          if (_flashBurst && isNumeric)
+            CustomPaint(
+              size: const Size(320, 270),
+              painter: Confetti3DPainter(
+                progress: t,
+                colors: isSix
+                    ? [cp.gold, cp.six, Colors.white, cp.accent]
+                    : [cp.four, Colors.lightBlueAccent, Colors.white],
+                seed: isSix ? 66 : 44,
+                count: isSix ? 36 : 24,
+              ),
+            ),
           if (_flashBurst)
             CustomPaint(
-              size: const Size(260, 220),
+              size: const Size(320, 270),
               painter: _FlashBurstPainter(
-                progress: _flashCtrl.value,
+                progress: t,
                 color: _flashColor,
               ),
             ),
-          Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: isNumeric ? 36.0 : 26.0,
-              vertical: isNumeric ? 20.0 : 14.0,
-            ),
-            decoration: BoxDecoration(
-              color: _flashColor.withValues(alpha: 0.94),
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: [
-                BoxShadow(
-                  color: _flashColor.withValues(alpha: 0.6),
-                  blurRadius: 48,
-                  spreadRadius: 14,
+          if (isOut)
+            Positioned(
+              top: 6,
+              child: CustomPaint(
+                size: const Size(290, 185),
+                painter: WicketStumps3DPainter(
+                  progress: t,
+                  accent: _flashColor,
+                  gold: cp.gold,
                 ),
-              ],
+              ),
             ),
-            child: Text(
-              _flashLabel,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: fontSize,
-                fontWeight: FontWeight.w900,
-                height: 1.0,
-                letterSpacing: isNumeric ? -2.0 : 0.5,
-                shadows: [
-                  Shadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 8,
-                    offset: const Offset(2, 3),
+          Positioned(
+            bottom: isOut ? 14 : null,
+            child: Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, 0.0020)
+                ..rotateY(tiltY)
+                ..rotateX(tiltX),
+              child: Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: isNumeric ? 34.0 : 24.0,
+                  vertical: isNumeric ? 14.0 : 11.0,
+                ),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color.lerp(_flashColor, Colors.white, 0.16)!,
+                      _flashColor.withValues(alpha: 0.95),
+                      Color.lerp(_flashColor, Colors.black, 0.24)!,
+                    ],
                   ),
-                ],
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.28),
+                    width: 1.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _flashColor.withValues(alpha: 0.55),
+                      blurRadius: 42,
+                      spreadRadius: 10,
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _flashLabel,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: fontSize,
+                        fontWeight: FontWeight.w900,
+                        height: 1.0,
+                        letterSpacing: isNumeric ? -2.0 : 0.8,
+                        shadows: [
+                          Shadow(
+                            color: Colors.black.withValues(alpha: 0.35),
+                            blurRadius: 8,
+                            offset: const Offset(2, 3),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (isNumeric) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        isSix ? 'MAXIMUM!' : 'BOUNDARY!',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 3.0,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ),
+          // 3D spinning cricket ball flying across screen on boundaries
+          if (isNumeric)
+            Positioned(
+              left: isSix
+                  ? 26 + Curves.easeOutCubic.transform(t) * 210
+                  : 18 + Curves.easeOut.transform(t) * 230,
+              top: isSix
+                  ? 180 - sin(t * pi) * 145
+                  : 155 - sin(t * pi) * 58,
+              child: CricketBall3D(
+                size: isSix ? (24.0 + t * 38.0) : (26.0 + t * 14.0),
+                yaw: t * 10.5,
+                pitch: t * 6.5,
+                roll: t * 3.0,
+                glowColor: _flashColor.withValues(alpha: 0.45),
+              ),
+            ),
         ],
       ),
     );
@@ -456,18 +645,33 @@ class _MatchScreenState extends State<MatchScreen>
     _autoSave();
 
     // Check batter milestone (50 / 100)
+    int? hitMilestone;
     if (!wide && !bye && !legBye) {
       final newRuns = prevStrikerRuns + runs;
       if (prevStrikerRuns < 100 && newRuns >= 100) {
-        _showMilestone('Century! 100 for $prevStrikerName');
+        hitMilestone = 100;
+        _showMilestone(
+          'Century! 100 for $prevStrikerName',
+          milestone: 100,
+          playerName: prevStrikerName,
+          runs: newRuns,
+        );
       } else if (prevStrikerRuns < 50 && newRuns >= 50) {
-        _showMilestone('Half-Century! 50 for $prevStrikerName');
+        hitMilestone = 50;
+        _showMilestone(
+          'Half-Century! 50 for $prevStrikerName',
+          milestone: 50,
+          playerName: prevStrikerName,
+          runs: newRuns,
+        );
       }
     }
 
     if (setEnded) _showChangeBowler();
 
-    if (!wide && !bye && !legBye && runs == 6) {
+    if (hitMilestone != null) {
+      HapticFeedback.heavyImpact();
+    } else if (!wide && !bye && !legBye && runs == 6) {
       HapticFeedback.heavyImpact();
       _showFlash('6', cp.six, burst: true);
     } else if (!wide && !bye && !legBye && runs == 4) {
@@ -1212,6 +1416,8 @@ class _MatchScreenState extends State<MatchScreen>
                   : () {
                       _pushUndo();
                       bool setEnded = false;
+                      final wicketBowler = inn.currentBowler;
+                      final prevBowlerWickets = wicketBowler.wicketsTaken;
                       setState(() {
                         final bowler = inn.currentBowler;
                         final striker = inn.striker;
@@ -1356,7 +1562,10 @@ class _MatchScreenState extends State<MatchScreen>
                       if (!isRetiredHurt) {
                         HapticFeedback.heavyImpact();
                         _shakeCtrl.forward(from: 0.0);
-                        _showFlash('OUT!', cp.wicket, burst: true);
+                        if (!_triggerBowlerHaulIfReached(
+                            wicketBowler, prevBowlerWickets)) {
+                          _showFlash('OUT!', cp.wicket, burst: true);
+                        }
                       }
                     },
               style: ElevatedButton.styleFrom(
@@ -1767,21 +1976,29 @@ class _MatchScreenState extends State<MatchScreen>
       barrierDismissible: false,
       builder: (_) => AlertDialog(
         title: Text('Match Over!',
+            textAlign: TextAlign.center,
             style: TextStyle(
                 color: cp.gold, fontWeight: FontWeight.bold, fontSize: 24)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              ms.matchResult,
-              style: TextStyle(color: cs.onSurface, fontSize: 18),
-              textAlign: TextAlign.center,
-            ),
-            if (mom != null) ...[
-              const SizedBox(height: 16),
-              _MotmCard(mom: mom, label: 'Man of the Match'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Trophy3D(gold: cp.gold, accent: cp.accent, size: 88),
+              const SizedBox(height: 10),
+              Text(
+                ms.matchResult,
+                style: TextStyle(
+                    color: cs.onSurface,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600),
+                textAlign: TextAlign.center,
+              ),
+              if (mom != null) ...[
+                const SizedBox(height: 16),
+                _MotmCard(mom: mom, label: 'Man of the Match'),
+              ],
             ],
-          ],
+          ),
         ),
         actions: [
           ElevatedButton(
@@ -1891,25 +2108,48 @@ class _MatchScreenState extends State<MatchScreen>
               AnimatedSize(
                 duration: const Duration(milliseconds: 220),
                 child: _milestoneMsg != null
-                    ? Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        color: cp.goldSoft,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.auto_awesome, color: cp.gold, size: 16),
-                            const SizedBox(width: 6),
-                            Text(
-                              _milestoneMsg!,
-                              style: TextStyle(
-                                color: cp.gold,
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                              ),
+                    ? TweenAnimationBuilder<double>(
+                        key: ValueKey(_milestoneMsg),
+                        tween: Tween(begin: pi / 2.2, end: 0.0),
+                        duration: const Duration(milliseconds: 420),
+                        curve: Curves.easeOutBack,
+                        builder: (_, rx, child) => Transform(
+                          alignment: Alignment.center,
+                          transform: Matrix4.identity()
+                            ..setEntry(3, 2, 0.002)
+                            ..rotateX(rx),
+                          child: child,
+                        ),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 9),
+                          decoration: BoxDecoration(
+                            color: cp.goldSoft,
+                            border: Border(
+                              bottom: BorderSide(
+                                  color: cp.gold.withValues(alpha: 0.35)),
                             ),
-                          ],
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.emoji_events,
+                                  color: cp.gold, size: 17),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  _milestoneMsg!,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: cp.gold,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       )
                     : const SizedBox.shrink(),
@@ -1962,6 +2202,58 @@ class _MatchScreenState extends State<MatchScreen>
                       scale: _flashScale.value,
                       child: _buildFlash(),
                     ),
+                  ),
+                );
+              },
+            ),
+          ),
+          // 3D 50-run & 100-run milestone salute overlay
+          IgnorePointer(
+            child: AnimatedBuilder(
+              animation: _milestoneCtrl,
+              builder: (_, __) {
+                final val = _milestoneValue;
+                if (val == null ||
+                    (!_milestoneCtrl.isAnimating &&
+                        _milestoneCtrl.value >= 1.0)) {
+                  return const SizedBox.shrink();
+                }
+                return Center(
+                  child: MilestoneCelebration3D(
+                    milestone: val,
+                    playerName: _milestonePlayer,
+                    runs: _milestoneRuns,
+                    progress: _milestoneCtrl.value,
+                    gold: cp.gold,
+                    accent: cp.accent,
+                    centuryColor: cp.six,
+                  ),
+                );
+              },
+            ),
+          ),
+          // 3D T20 3W / ODI 4W / Test 5W bowler haul celebration overlay
+          IgnorePointer(
+            child: AnimatedBuilder(
+              animation: _bowlerHaulCtrl,
+              builder: (_, __) {
+                final w = _haulWickets;
+                if (w == null ||
+                    (!_bowlerHaulCtrl.isAnimating &&
+                        _bowlerHaulCtrl.value >= 1.0)) {
+                  return const SizedBox.shrink();
+                }
+                return Center(
+                  child: BowlingHaulCelebration3D(
+                    wickets: w,
+                    bowlerName: _haulBowler,
+                    runsConceded: _haulRuns,
+                    overs: _haulOvers,
+                    formatTag: _haulFormatTag,
+                    progress: _bowlerHaulCtrl.value,
+                    gold: cp.gold,
+                    crimson: cp.wicket,
+                    accent: cp.accent,
                   ),
                 );
               },
@@ -2838,6 +3130,8 @@ class _MatchScreenState extends State<MatchScreen>
               onPressed: canConfirm
                   ? () {
                       if (hasWicket) {
+                        final wicketBowler = inn.currentBowler;
+                        final prevBowlerWickets = wicketBowler.wicketsTaken;
                         _processWideWicket(
                           extraRuns: extraRuns,
                           isStumped: wicketMode == 'Stumped',
@@ -2847,7 +3141,10 @@ class _MatchScreenState extends State<MatchScreen>
                         );
                         HapticFeedback.heavyImpact();
                         _shakeCtrl.forward(from: 0.0);
-                        _showFlash('OUT!', cp.wicket, burst: true);
+                        if (!_triggerBowlerHaulIfReached(
+                            wicketBowler, prevBowlerWickets)) {
+                          _showFlash('OUT!', cp.wicket, burst: true);
+                        }
                       } else {
                         _addRuns(extraRuns, wide: true);
                       }

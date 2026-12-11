@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Each user owns their synced teams, templates, progress, and tournament history.
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Live scoreboard sessions: signed-in hosts publish updates, viewers can read.
+    match /live/{sessionCode} {
+      allow read: if true;
+      allow create, update, delete: if request.auth != null;
+    }
+
+    // OTP challenge hashes are strictly server-only (Admin SDK / Cloud Functions).
+    match /_emailOtps/{otpId} {
+      allow read, write: if false;
+    }
+  }
+}

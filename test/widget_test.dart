@@ -1,10 +1,15 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:scoreboard/main.dart';
 import 'package:scoreboard/models.dart';
+import 'package:scoreboard/screens/login_screen.dart';
 import 'package:scoreboard/screens/match_screen.dart';
 import 'package:scoreboard/screens/toss_screen.dart';
+import 'package:scoreboard/services/email_otp_service.dart';
 import 'package:scoreboard/theme/app_theme.dart';
 import 'package:scoreboard/tournament_models.dart';
 import 'package:scoreboard/widgets/cricket_3d.dart';
@@ -400,5 +405,93 @@ void main() {
     expect(find.text('BOWLING'), findsOneWidget);
     expect(find.text('MATCH LOGS'), findsOneWidget);
     expect(find.text('vs Alpha'), findsOneWidget);
+  });
+
+  testWidgets('LoginScreen removes password and verifies email via 6-digit OTP',
+      (WidgetTester tester) async {
+    String? signedInToken;
+    bool navigatedHome = false;
+    var lastMode = '';
+
+    final client = MockClient((req) async {
+      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      if (req.url.path == '/sendEmailOtp') {
+        lastMode = body['mode'] as String;
+        return http.Response(
+          jsonEncode({'sent': true, 'cooldownSeconds': 60}),
+          200,
+        );
+      }
+      if (req.url.path == '/verifyEmailOtp') {
+        if (body['otp'] != '654321') {
+          return http.Response(
+            jsonEncode({
+              'code': 'invalid-otp',
+              'error': 'Incorrect code (4 attempts left)',
+            }),
+            401,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'customToken': 'tok-verified-123',
+            'email': body['email'],
+            'isNewUser': body['mode'] == 'register',
+          }),
+          200,
+        );
+      }
+      return http.Response('Error', 500);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark().copyWith(extensions: const [CricketPalette.dark]),
+        home: LoginScreen(
+          otpService: EmailOtpService(client: client, baseUrl: 'https://otp.test'),
+          onTokenSignIn: (token) async => signedInToken = token,
+          onAuthenticated: () => navigatedHome = true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // No Password field should exist anymore
+    expect(find.text('Password'), findsNothing);
+    expect(find.text('Send Login OTP'), findsOneWidget);
+
+    // Switch to Register mode -> shows optional Name + Send Verification Code
+    await tester.tap(find.text('Register'));
+    await tester.pumpAndSettle();
+    expect(find.text('Name (optional)'), findsOneWidget);
+    expect(find.text('Send Verification Code'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Name (optional)'),
+      'Rohit',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Email'),
+      'rohit@example.com',
+    );
+    await tester.tap(find.text('Send Verification Code'));
+    await tester.pumpAndSettle();
+
+    expect(lastMode, 'register');
+    expect(find.text('rohit@example.com'), findsOneWidget);
+    expect(find.text('Verify & Create Account'), findsOneWidget);
+    expect(find.text('Resend code in 60s'), findsOneWidget);
+
+    // Wrong 6-digit OTP auto-submits and surfaces error message
+    await tester.enterText(find.byType(TextField), '111111');
+    await tester.pumpAndSettle();
+    expect(find.text('Incorrect code (4 attempts left)'), findsOneWidget);
+    expect(navigatedHome, isFalse);
+
+    // Valid 6-digit OTP signs in with custom token and completes registration
+    await tester.enterText(find.byType(TextField), '654321');
+    await tester.pumpAndSettle();
+    expect(signedInToken, 'tok-verified-123');
+    expect(navigatedHome, isTrue);
   });
 }

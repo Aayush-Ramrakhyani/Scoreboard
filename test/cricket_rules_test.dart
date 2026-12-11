@@ -1,7 +1,11 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:scoreboard/database/app_database.dart';
 import 'package:scoreboard/models.dart';
+import 'package:scoreboard/services/email_otp_service.dart';
 import 'package:scoreboard/services/match_simulator.dart';
 import 'package:scoreboard/services/motm_service.dart';
 import 'package:scoreboard/services/tournament_stats_service.dart';
@@ -348,6 +352,112 @@ void main() {
       final mvpBoard =
           TournamentStatsService.leaderboard(agg, StatCategory.mvp);
       expect(mvpBoard.first.name, mott!.playerName);
+    });
+  });
+
+  group('EmailOtpService', () {
+    test('validates email and 6-digit OTP before calling server', () async {
+      final client = MockClient((_) async => http.Response('{}', 200));
+      final svc = EmailOtpService(client: client, baseUrl: 'https://example.test');
+
+      expect(
+        () => svc.sendOtp(email: 'bad-email', mode: EmailOtpMode.login),
+        throwsA(isA<EmailOtpException>()),
+      );
+      expect(
+        () => svc.verifyOtp(
+          email: 'user@example.com',
+          otp: '12345',
+          mode: EmailOtpMode.login,
+        ),
+        throwsA(isA<EmailOtpException>()),
+      );
+    });
+
+    test('sendOtp and verifyOtp exchange normalized JSON & handle errors', () async {
+      final requests = <({String path, Map<String, dynamic> body})>[];
+      final client = MockClient((req) async {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        requests.add((path: req.url.path, body: body));
+        if (req.url.path == '/sendEmailOtp') {
+          if (body['mode'] == 'register' && body['email'] == 'dup@test.com') {
+            return http.Response(
+              jsonEncode({
+                'code': 'email-already-in-use',
+                'error': 'Email already registered — sign in instead',
+              }),
+              409,
+              headers: const {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return http.Response(
+            jsonEncode({'sent': true, 'cooldownSeconds': 60}),
+            200,
+          );
+        }
+        if (req.url.path == '/verifyEmailOtp') {
+          if (body['otp'] != '482913') {
+            return http.Response(
+              jsonEncode({
+                'code': 'invalid-otp',
+                'error': 'Incorrect code (4 attempts left)',
+              }),
+              401,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'customToken': 'custom-jwt-token',
+              'email': body['email'],
+              'isNewUser': body['mode'] == 'register',
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final svc = EmailOtpService(client: client, baseUrl: 'https://api.test');
+
+      // Duplicate register blocked before verification
+      await expectLater(
+        () => svc.sendOtp(email: 'DUP@Test.com', mode: EmailOtpMode.register),
+        throwsA(predicate<EmailOtpException>(
+            (e) => e.code == 'email-already-in-use')),
+      );
+
+      // Register sends normalized email + mode
+      final sendRes = await svc.sendOtp(
+        email: ' Player@Example.com ',
+        mode: EmailOtpMode.register,
+      );
+      expect(sendRes.cooldownSeconds, 60);
+      expect(requests.last.body, {
+        'email': 'player@example.com',
+        'mode': 'register',
+      });
+
+      // Wrong OTP surfaces server attempt warning
+      await expectLater(
+        () => svc.verifyOtp(
+          email: 'player@example.com',
+          otp: '000000',
+          mode: EmailOtpMode.register,
+        ),
+        throwsA(predicate<EmailOtpException>(
+            (e) => e.code == 'invalid-otp' && e.message.contains('4 attempts'))),
+      );
+
+      // Correct OTP returns customToken for Firebase signInWithCustomToken
+      final verifyRes = await svc.verifyOtp(
+        email: 'player@example.com',
+        otp: '482913',
+        mode: EmailOtpMode.register,
+        displayName: 'Virat',
+      );
+      expect(verifyRes.customToken, 'custom-jwt-token');
+      expect(verifyRes.isNewUser, isTrue);
+      expect(verifyRes.email, 'player@example.com');
     });
   });
 }

@@ -84,13 +84,8 @@ class FirebaseService {
     return _auth.signInWithCredential(credential);
   }
 
-  static Future<UserCredential> signInWithEmail(
-          String email, String password) =>
-      _auth.signInWithEmailAndPassword(email: email, password: password);
-
-  static Future<UserCredential> registerWithEmail(
-          String email, String password) =>
-      _auth.createUserWithEmailAndPassword(email: email, password: password);
+  static Future<UserCredential> signInWithCustomToken(String token) =>
+      _auth.signInWithCustomToken(token);
 
   static Future<void> signOut() async {
     try {

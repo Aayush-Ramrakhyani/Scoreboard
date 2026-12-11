@@ -4,6 +4,7 @@ import 'package:scoreboard/database/app_database.dart';
 import 'package:scoreboard/models.dart';
 import 'package:scoreboard/services/match_simulator.dart';
 import 'package:scoreboard/services/motm_service.dart';
+import 'package:scoreboard/services/tournament_stats_service.dart';
 import 'package:scoreboard/tournament_models.dart';
 
 List<PlayerInfo> _squad(String prefix, {int count = 11}) => List.generate(
@@ -240,6 +241,113 @@ void main() {
         expect(motm, isNotNull);
         expect(motm!.playerName, isNotEmpty);
       }
+    });
+  });
+
+  group('TournamentStatsService', () {
+    test('aggregates Test 4 innings, Hundred 5-ball sets, HS*, and filters zeros',
+        () {
+      // Test match: Alpha Player 1 scores 45 (out) & 82* (not out) across Test innings
+      final testSetup = _makeSetup(format: MatchFormat.test);
+      final testMs = MatchState(testSetup)..team1BatsFirst = true;
+      testMs.currentInnings = 1;
+      testMs.startInnings();
+      testMs.innings1.battingTeamPlayers[0]
+        ..hasPlayedInnings = true
+        ..runsScored = 45
+        ..ballsFaced = 50
+        ..fours = 5
+        ..isOut = true;
+      testMs.innings1.bowlingTeamPlayers[6]
+        ..ballsBowled = 24
+        ..runsConceded = 20
+        ..wicketsTaken = 4
+        ..maidens = 1;
+      testMs.currentInnings = 2;
+      testMs.startInnings();
+      testMs.currentInnings = 3;
+      testMs.startInnings();
+      testMs.innings3!.battingTeamPlayers[0]
+        ..hasPlayedInnings = true
+        ..runsScored = 82
+        ..ballsFaced = 90
+        ..sixes = 2
+        ..isOut = false;
+      testMs.innings3!.battingTeamPlayers[1]
+        ..hasPlayedInnings = true
+        ..runsScored = 82
+        ..ballsFaced = 80
+        ..isOut = true;
+      testMs.matchOver = true;
+      testMs.matchResult = 'Alpha won by 5 wickets';
+      final testMatch = TournamentMatch(
+          team1Name: 'Alpha', team2Name: 'Beta', phase: 'Test 1')
+        ..result = testMs;
+
+      // Hundred match: Beta Player 7 bowls 10 balls (2.0 sets), takes 3W for 10 runs
+      final hunSetup = _makeSetup(format: MatchFormat.hundred);
+      final hunMs = MatchState(hunSetup)..team1BatsFirst = true;
+      hunMs.currentInnings = 1;
+      hunMs.startInnings();
+      hunMs.innings1.bowlingTeamPlayers[7]
+        ..ballsBowled = 10
+        ..runsConceded = 10
+        ..wicketsTaken = 3;
+      hunMs.innings1.battingTeamPlayers[2]
+        ..hasPlayedInnings = true
+        ..runsScored = 65
+        ..ballsFaced = 25
+        ..isOut = false;
+      hunMs.matchOver = true;
+      hunMs.matchResult = 'Alpha won by 10 runs';
+      final hunMatch = TournamentMatch(
+          team1Name: 'Alpha', team2Name: 'Beta', phase: 'Hundred 1')
+        ..result = hunMs;
+
+      final agg = TournamentStatsService.aggregate([testMatch, hunMatch]);
+
+      final alphaBat1 = agg.firstWhere((p) => p.name == 'Alpha Player 1');
+      expect(alphaBat1.matches, 2); // appeared in both matches
+      expect(alphaBat1.innings, 2); // Test 1st + 2nd innings (DNB in Hundred)
+      expect(alphaBat1.totalRuns, 127);
+      expect(alphaBat1.dismissals, 1);
+      expect(alphaBat1.battingAvg, closeTo(127.0, 0.001));
+      expect(alphaBat1.highScoreDisplay, '82*');
+      expect(alphaBat1.matchLogs.first.battingLines, ['45 (50)', '82* (90)']);
+
+      // Undefeated batter shows '-' average instead of totalRuns
+      final alphaBat3 = agg.firstWhere((p) => p.name == 'Alpha Player 3');
+      expect(alphaBat3.dismissals, 0);
+      expect(alphaBat3.battingAvg, isNull);
+      expect(alphaBat3.battingAvgDisplay, '-');
+
+      // Hundred bowler uses 5-ball sets for oversDisplay & economy
+      final hunBowler = agg.firstWhere((p) => p.name == 'Beta Player 8');
+      expect(hunBowler.threeWickets, 1);
+      expect(hunBowler.oversDisplay, '2.0');
+      expect(hunBowler.economy, closeTo(5.0, 0.001));
+      expect(hunBowler.bestBowlingDisplay, '3/10');
+
+      // Highest score ranks 82* ahead of 82 (out)
+      final hsBoard =
+          TournamentStatsService.leaderboard(agg, StatCategory.highestScore);
+      expect(hsBoard[0].name, 'Alpha Player 1');
+      expect(hsBoard[1].name, 'Alpha Player 2');
+
+      // Zero-exclusion filters & MVP alignment with MotmService
+      final sixBoard =
+          TournamentStatsService.leaderboard(agg, StatCategory.mostSixes);
+      expect(sixBoard.every((p) => p.sixes > 0), isTrue);
+
+      final hauls34 = TournamentStatsService.leaderboard(
+          agg, StatCategory.mostThreeFourHauls);
+      expect(hauls34.length, 2); // Beta Player 7 (4W) and Beta Player 8 (3W)
+      expect(hauls34[0].fourWickets, 1);
+
+      final mott = MotmService.calculateMott([testMatch, hunMatch]);
+      final mvpBoard =
+          TournamentStatsService.leaderboard(agg, StatCategory.mvp);
+      expect(mvpBoard.first.name, mott!.playerName);
     });
   });
 }

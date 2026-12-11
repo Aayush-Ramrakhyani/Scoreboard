@@ -115,33 +115,77 @@ class MotmService {
 
   // ── Tournament-aggregate scoring ──────────────────────────────────────────
 
-  static double _aggBattingScore(_AggPlayer a) {
-    double s = a.totalRuns * 2.0 + a.fours * 0.25 + a.sixes * 1.0;
-    s += a.hundreds * 35 + a.fifties * 15 + a.notOuts * 5;
-    if (a.totalBalls > 0 && a.totalRuns >= 30) {
-      final sr = a.totalRuns / a.totalBalls * 100;
-      if (sr >= 200) { s += 20; }
-      else if (sr >= 150) { s += 10; }
-      else if (sr >= 120) { s += 3; }
+  /// Weighted aggregate score matching Man of the Tournament ranking.
+  static double aggregateImpactScore({
+    required PlayerRole role,
+    required bool isWicketKeeper,
+    required int totalRuns,
+    required int totalBalls,
+    required int fours,
+    required int sixes,
+    required int hundreds,
+    required int fifties,
+    required int notOuts,
+    required int wickets,
+    required int fiveWickets,
+    required int maidens,
+    required int ballsBowled,
+    required int runsConceded,
+    required double weightedOvers,
+  }) {
+    double bat() {
+      double s = totalRuns * 2.0 + fours * 0.25 + sixes * 1.0;
+      s += hundreds * 35 + fifties * 15 + notOuts * 5;
+      if (totalBalls > 0 && totalRuns >= 30) {
+        final sr = totalRuns / totalBalls * 100;
+        if (sr >= 200) {
+          s += 20;
+        } else if (sr >= 150) {
+          s += 10;
+        } else if (sr >= 120) {
+          s += 3;
+        }
+      }
+      return s;
     }
-    return s;
+
+    double bowl() {
+      double s = wickets * 20.0 + fiveWickets * 30 + maidens * 5;
+      if (ballsBowled >= 12) {
+        final eco = weightedOvers > 0 ? runsConceded / weightedOvers : 0.0;
+        if (eco <= 5.0) {
+          s += 20;
+        } else if (eco <= 7.0) {
+          s += 8;
+        }
+      }
+      return s;
+    }
+
+    return switch (role) {
+      PlayerRole.allRounder => bat() + bowl(),
+      PlayerRole.bowler when !isWicketKeeper => bowl(),
+      _ => bat(),
+    };
   }
 
-  static double _aggBowlingScore(_AggPlayer a) {
-    double s = a.wickets * 20.0 + a.fiveWickets * 30 + a.maidens * 5;
-    if (a.ballsBowled >= 12) {
-      final eco = a.weightedOvers > 0 ? a.runsConceded / a.weightedOvers : 0.0;
-      if (eco <= 5.0) { s += 20; }
-      else if (eco <= 7.0) { s += 8; }
-    }
-    return s;
-  }
-
-  static double _aggScore(_AggPlayer a) => switch (a.role) {
-        PlayerRole.allRounder => _aggBattingScore(a) + _aggBowlingScore(a),
-        PlayerRole.bowler when !a.isWicketKeeper => _aggBowlingScore(a),
-        _ => _aggBattingScore(a),
-      };
+  static double _aggScore(_AggPlayer a) => aggregateImpactScore(
+        role: a.role,
+        isWicketKeeper: a.isWicketKeeper,
+        totalRuns: a.totalRuns,
+        totalBalls: a.totalBalls,
+        fours: a.fours,
+        sixes: a.sixes,
+        hundreds: a.hundreds,
+        fifties: a.fifties,
+        notOuts: a.notOuts,
+        wickets: a.wickets,
+        fiveWickets: a.fiveWickets,
+        maidens: a.maidens,
+        ballsBowled: a.ballsBowled,
+        runsConceded: a.runsConceded,
+        weightedOvers: a.weightedOvers,
+      );
 
   static String _aggStatsLine(_AggPlayer a) {
     final parts = <String>[];

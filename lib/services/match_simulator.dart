@@ -202,9 +202,12 @@ class MatchSimulator {
   ) {
     final n = batting.length.clamp(0, 11);
     if (n == 0) return;
+    // Only batters who actually went to the crease batted in the innings.
+    final active = wickets >= 10 ? n : (wickets + 2).clamp(0, n);
+    if (active == 0) return;
 
     // Position weights: top order scores most
-    final weights = List.generate(n, (i) {
+    final weights = List.generate(active, (i) {
       if (i < 3) return 4.0 + _rand.nextDouble() * 4.0;
       if (i < 6) return 1.5 + _rand.nextDouble() * 2.0;
       if (i < 9) return 0.3 + _rand.nextDouble() * 0.8;
@@ -218,7 +221,7 @@ class MatchSimulator {
     final diff = total - runs.reduce((a, b) => a + b);
     runs[0] = (runs[0] + diff).clamp(0, 999);
 
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < active; i++) {
       final p = batting[i];
       p.hasPlayedInnings = true;
       p.battingPosition = i + 1;
@@ -227,8 +230,9 @@ class MatchSimulator {
       final srPct = i < 3
           ? 100 + _rand.nextInt(70)   // top order: 100–170
           : 75 + _rand.nextInt(55);   // rest: 75–130
-      p.ballsFaced =
-          (p.runsScored / (srPct / 100.0)).round().clamp(1, 200);
+      p.ballsFaced = (p.runsScored / (srPct / 100.0))
+          .round()
+          .clamp(p.runsScored == 0 && i >= wickets ? 0 : 1, 200);
       p.fours = (p.runsScored / 22.0).floor().clamp(0, p.runsScored ~/ 4);
       p.sixes = (p.runsScored / 38.0).floor().clamp(0, p.runsScored ~/ 6);
 
